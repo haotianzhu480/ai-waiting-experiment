@@ -1,0 +1,2 @@
+[functions.experiment-api]
+verify_jwt = false
