@@ -1,62 +1,68 @@
-# 公开部署指南（中文）
+# 部署指南（Cloudflare Workers + D1）
 
-## A. 先准备账号与密钥
-你需要：
-- GitHub 账号（用于公开网页托管）
-- Supabase 账号（数据库 + 服务器函数）
-- OpenAI API 平台账号与 API Key（API 费用与 ChatGPT 订阅分开）
+本项目网页仍在 GitHub Pages，后端改用 Cloudflare。无需 Supabase。
 
-**安全规则：**
-- OpenAI API Key 只能放 Supabase Edge Function Secrets。
-- `service_role` / secret key 只能放 Supabase 服务端。
-- 网页 `index.html` 只允许放 Supabase Project URL 与 publishable/anon public key。
-- GitHub 仓库可以公开；不要上传 `.env`、API Key、数据库密码或 service role key。
+## 1. 创建 Cloudflare 账号
+打开 https://dash.cloudflare.com/ 并注册 / 登录。进入 Dashboard。
 
-## B. Supabase 配置
-1. 创建 Supabase 项目，记录 Project Reference（项目 ID）。
-2. SQL Editor → New query，复制并运行项目中的 `supabase_setup.sql`。
-3. 打开 Project Settings → API / Connect，复制 Project URL 和 publishable key（旧项目可用 anon public key）。
-4. 编辑 `index.html`，替换：
-   - `YOUR_SUPABASE_PROJECT_URL`
-   - `YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY`
-5. 设置 Edge Function Secrets（Dashboard → Edge Functions → Secrets，或 CLI）：
-   - `OPENAI_API_KEY`：OpenAI API Key
-   - `OPENAI_MODEL`：`gpt-4o`
-   - `STUDY_ACCESS_CODE`：你自行设置的一段参与码
-   Supabase 运行环境通常会自动注入 `SUPABASE_URL` 与 `SUPABASE_SERVICE_ROLE_KEY`。若项目运行环境没有注入，请仅在服务端 Secrets 中配置。
-6. 部署 Edge Function：
-   ```bash
-   npm install supabase --save-dev
-   npx supabase login
-   npx supabase link --project-ref 你的项目ID
-   npx supabase secrets set OPENAI_API_KEY=你的密钥 OPENAI_MODEL=gpt-4o STUDY_ACCESS_CODE=你的参与码
-   npx supabase functions deploy experiment-api --no-verify-jwt
-   ```
-   若你不熟悉命令行，也可以用 Supabase Dashboard 的 Edge Functions 部署方式，但要确保 `config.toml` 的 `verify_jwt=false` 设置生效。
+## 2. 创建 D1 数据库
+1. 左侧进入 **Workers & Pages**，找到 **D1 SQL Database**（也可能位于 Storage & databases → D1）。
+2. 点击 Create database，名称填写 `ai-waiting-experiment`。
+3. 打开新数据库的 Console / Query 页面。
+4. 将仓库文件 `cloudflare/schema.sql` 的全部内容复制进去并执行。
+5. 确认出现两张表：`experiment_sessions` 和 `experiment_chat_turns`。
 
-## C. GitHub Pages 发布
-1. 仓库 Settings → Pages。
-2. Build and deployment 选择 `Deploy from a branch`。
-3. Branch 选择 `main`，文件夹选择 `/(root)`，点击 Save。
-4. 等待 GitHub Pages 显示绿色部署状态，打开生成的网址。
-5. 使用无痕窗口测试；参与者不需要登录 GitHub。
+## 3. 创建 Worker
+1. 进入 **Workers & Pages** → **Create** → **Worker**。
+2. 名称可填写 `ai-waiting-experiment-api`，创建并部署。
+3. 打开 Worker，进入 **Edit code**。
+4. 将仓库中的 `cloudflare/worker.js` 全部内容复制，替换编辑器里的示例代码。
+5. 点击 Deploy。
+6. 记下 Worker URL，通常形如 `https://ai-waiting-experiment-api.<你的子域>.workers.dev`。
 
-## D. 上线验收
-用你自己作为测试参与者，输入参与码并走完整流程：
-1. 能成功开始，并显示某个实验条件。
-2. 发送提示词后，AI 返回的是实时生成内容，而非预设文本。
-3. 对话可以多轮继续。
-4. 三个任务均可完成，问卷可以提交。
-5. Supabase 的 `experiment_sessions` 有 completed 记录。
-6. Supabase 的 `experiment_chat_turns` 有 prompt 和真实回复。
-7. 通过数据库时间戳检查实际首 Token 延迟。
-8. 删除测试数据前先导出备份，并在正式样本开始前清理测试记录或标记测试批次。
+## 4. 绑定 D1 数据库
+1. 打开 Worker → **Settings** → **Bindings**。
+2. Add binding，选择 **D1 database**。
+3. Variable name 必须填写 `DB`。
+4. Database 选择刚才创建的 `ai-waiting-experiment`。
+5. 保存，并重新 Deploy（如果页面要求）。
 
-## E. 常见问题
-- **显示“AI 服务暂时不可用”**：检查 OpenAI API Key、API 余额/额度、模型名称和 Edge Function Logs。
-- **无法开始实验**：检查网页中的 Supabase URL/key、参与码是否一致、Edge Function 是否部署成功。
-- **浏览器 CORS 错误**：确认请求访问的是正确 Supabase 项目，并检查 Edge Function CORS 头。
-- **数据库没有记录**：检查 `experiment_sessions` 和 `experiment_chat_turns` 是否建表成功，以及 Edge Function 是否有服务端写入权限。
-- **模型不支持 gpt-4o**：确认 OpenAI API 项目模型访问权限；如改模型，请先重新 pilot，并记录模型版本。
+## 5. 配置 Worker 变量和密钥
+在 Worker → **Settings** → **Variables and Secrets** 添加：
 
-**模型时间提醒：** OpenAI 当前模型目录已将 GPT-4o 标记为 Deprecated，并公布 2027-01-14 的关闭日期。如果正式收集在该日期之后，需换成当时仍可用的模型并重新 pilot。
+| 名称 | 类型 | 内容 |
+|---|---|---|
+| `OPENAI_API_KEY` | Secret | 你自己的 OpenAI API Key |
+| `OPENAI_MODEL` | Text | 你的 OpenAI API 项目当前可用的模型名称 |
+| `STUDY_ACCESS_CODE` | Secret | 你自行设置的实验参与码 |
+| `ALLOWED_ORIGIN` | Text | `https://haotianzhu480.github.io` |
+
+保存后重新 Deploy。不要把 OpenAI API Key 或参与码发给 ChatGPT、写进 GitHub 或放进网页代码。
+
+## 6. 连接 GitHub Pages 网页
+1. 在 GitHub 打开仓库 `haotianzhu480/ai-waiting-experiment`。
+2. 打开 `index.html`，找到：
+   `const API_BASE="YOUR_CLOUDFLARE_WORKER_URL";`
+3. 将占位内容替换为完整 Worker URL，例如 `https://你的Worker地址.workers.dev`（不要在末尾加路径）。
+4. 保存并提交修改。GitHub Pages 会自动重新部署。
+5. 网页地址仍是：https://haotianzhu480.github.io/ai-waiting-experiment/
+
+## 7. 上线前验收（必须完成）
+使用研究者自己的测试参与码完成一轮完整测试：
+1. 网页能开始实验并分配六个条件之一。
+2. AI 返回真实生成内容，且首 Token 延迟接近分配的 2 / 9 / 20 秒条件（注意服务端计时口径）。
+3. 同一任务可以多轮对话。
+4. 三个任务都能完成，问卷能提交。
+5. D1 的 `experiment_sessions` 出现 `completed` 记录。
+6. D1 的 `experiment_chat_turns` 保存每轮 prompt 和回复。
+7. 导出并检查测试数据，再按预先制定的规则标记或清理测试记录。
+8. 检查模型可用性、API 预算、速率限制和错误日志。
+
+## 安全与研究注意事项
+- 不要把 API Key、Cloudflare API Token 或数据库凭据发到聊天或提交到 GitHub。
+- 参与者对话会发送到 OpenAI API；知情同意应明确说明。
+- 不要收集姓名、电话、地址等直接身份信息。
+- 正式招募前完成导师 / 机构伦理审批和小规模 pilot。
+- 当前分组是按最少人数条件随机分配的近似均衡方案，不是严格区组随机化。
+- 首 Token 计时从 Worker 收到请求开始，不等于参与者点击到屏幕显示的端到端时间。
+- 当前 delta 节流不是 tokenizer 级的严格 25 tokens/s 控制。
