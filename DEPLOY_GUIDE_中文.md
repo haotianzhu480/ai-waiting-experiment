@@ -1,68 +1,132 @@
-# 部署指南（Cloudflare Workers + D1）
+# 远程线上实验部署指南（Python + PostgreSQL）
 
-本项目网页仍在 GitHub Pages，后端改用 Cloudflare。无需 Supabase。
+## 最终架构
 
-## 1. 创建 Cloudflare 账号
-打开 https://dash.cloudflare.com/ 并注册 / 登录。进入 Dashboard。
+参与者浏览器 → GitHub Pages 静态网页 → HTTPS API（FastAPI）→ AI 模型服务商 API；实验数据保存到服务器 PostgreSQL。
 
-## 2. 创建 D1 数据库
-1. 左侧进入 **Workers & Pages**，找到 **D1 SQL Database**（也可能位于 Storage & databases → D1）。
-2. 点击 Create database，名称填写 `ai-waiting-experiment`。
-3. 打开新数据库的 Console / Query 页面。
-4. 将仓库文件 `cloudflare/schema.sql` 的全部内容复制进去并执行。
-5. 确认出现两张表：`experiment_sessions` 和 `experiment_chat_turns`。
+你的 Windows 电脑不需要一直开机。服务器上线后，参与者只需访问实验网址。
 
-## 3. 创建 Worker
-1. 进入 **Workers & Pages** → **Create** → **Worker**。
-2. 名称可填写 `ai-waiting-experiment-api`，创建并部署。
-3. 打开 Worker，进入 **Edit code**。
-4. 将仓库中的 `cloudflare/worker.js` 全部内容复制，替换编辑器里的示例代码。
-5. 点击 Deploy。
-6. 记下 Worker URL，通常形如 `https://ai-waiting-experiment-api.<你的子域>.workers.dev`。
+## 一、准备一台云服务器
 
-## 4. 绑定 D1 数据库
-1. 打开 Worker → **Settings** → **Bindings**。
-2. Add binding，选择 **D1 database**。
-3. Variable name 必须填写 `DB`。
-4. Database 选择刚才创建的 `ai-waiting-experiment`。
-5. 保存，并重新 Deploy（如果页面要求）。
+建议先选一台你能稳定管理、参与者能稳定访问的 Linux 云服务器（Ubuntu 22.04/24.04，建议至少 2 核 CPU、2–4 GB 内存）。数据库先与 API 放在同一台服务器的 Docker Compose 网络中，数据库端口不对公网开放。
 
-## 5. 配置 Worker 变量和密钥
-在 Worker → **Settings** → **Variables and Secrets** 添加：
+如果参与者主要在中国大陆，优先评估中国大陆云厂商的合规部署要求（通常涉及域名备案、公安/网络安全要求及云厂商规定）；也可以比较香港等区域的访问质量，但大陆访问速度和稳定性需实测。不要在没有确认备案和服务商要求前直接公开招募。
 
-| 名称 | 类型 | 内容 |
-|---|---|---|
-| `OPENAI_API_KEY` | Secret | 你自己的 OpenAI API Key |
-| `OPENAI_MODEL` | Text | 你的 OpenAI API 项目当前可用的模型名称 |
-| `STUDY_ACCESS_CODE` | Secret | 你自行设置的实验参与码 |
-| `ALLOWED_ORIGIN` | Text | `https://haotianzhu480.github.io` |
+## 二、准备域名和 HTTPS
 
-保存后重新 Deploy。不要把 OpenAI API Key 或参与码发给 ChatGPT、写进 GitHub 或放进网页代码。
+1. 准备一个你可管理的域名，例如 `api.example.com`。
+2. 将该域名的 DNS A 记录指向云服务器公网 IP。
+3. 如果服务器位于中国大陆，按云厂商和监管要求完成 ICP 备案等手续后再对外提供服务。
+4. 确保云服务器安全组开放 TCP 80、443；SSH 仅允许你自己的管理 IP。
+5. HTTPS 由项目中的 Caddy 自动申请和续期证书。域名 DNS 必须正确指向服务器。
 
-## 6. 连接 GitHub Pages 网页
-1. 在 GitHub 打开仓库 `haotianzhu480/ai-waiting-experiment`。
-2. 打开 `index.html`，找到：
-   `const API_BASE="YOUR_CLOUDFLARE_WORKER_URL";`
-3. 将占位内容替换为完整 Worker URL，例如 `https://你的Worker地址.workers.dev`（不要在末尾加路径）。
-4. 保存并提交修改。GitHub Pages 会自动重新部署。
-5. 网页地址仍是：https://haotianzhu480.github.io/ai-waiting-experiment/
+## 三、上传项目到服务器
 
-## 7. 上线前验收（必须完成）
-使用研究者自己的测试参与码完成一轮完整测试：
-1. 网页能开始实验并分配六个条件之一。
-2. AI 返回真实生成内容，且首 Token 延迟接近分配的 2 / 9 / 20 秒条件（注意服务端计时口径）。
-3. 同一任务可以多轮对话。
-4. 三个任务都能完成，问卷能提交。
-5. D1 的 `experiment_sessions` 出现 `completed` 记录。
-6. D1 的 `experiment_chat_turns` 保存每轮 prompt 和回复。
-7. 导出并检查测试数据，再按预先制定的规则标记或清理测试记录。
-8. 检查模型可用性、API 预算、速率限制和错误日志。
+在服务器安装 Docker Engine 和 Docker Compose Plugin。将 GitHub 仓库克隆到服务器：
 
-## 安全与研究注意事项
-- 不要把 API Key、Cloudflare API Token 或数据库凭据发到聊天或提交到 GitHub。
-- 参与者对话会发送到 OpenAI API；知情同意应明确说明。
-- 不要收集姓名、电话、地址等直接身份信息。
-- 正式招募前完成导师 / 机构伦理审批和小规模 pilot。
-- 当前分组是按最少人数条件随机分配的近似均衡方案，不是严格区组随机化。
-- 首 Token 计时从 Worker 收到请求开始，不等于参与者点击到屏幕显示的端到端时间。
-- 当前 delta 节流不是 tokenizer 级的严格 25 tokens/s 控制。
+```bash
+git clone https://github.com/haotianzhu480/ai-waiting-experiment.git
+cd ai-waiting-experiment
+```
+
+更新代码时进入目录执行 `git pull`。
+
+## 四、配置服务器密钥
+
+复制环境变量模板：
+
+```bash
+cp .env.example .env
+```
+
+编辑 `.env`，填写：
+- `API_DOMAIN`：你的 API 域名，例如 `api.example.com`
+- `POSTGRES_PASSWORD`：自行生成的强随机数据库密码
+- `LLM_API_KEY`：所选 AI 服务商的 API Key
+- `LLM_BASE_URL`：服务商 OpenAI 兼容 API 根地址，默认 OpenAI 地址
+- `LLM_MODEL`：固定模型名称
+- `STUDY_ACCESS_CODE`：你自行设置的参与码
+- `ALLOWED_ORIGINS`：`https://haotianzhu480.github.io`
+
+API 服务使用支持 OpenAI Chat Completions 流式接口的服务商。若你选择国内模型服务商，按其官方文档填写 API 根地址和模型 ID；先做小规模验证，确认支持 `/chat/completions` 流式响应。不要把任何密钥提交到 GitHub 或发给 ChatGPT。
+
+## 五、启动 API 和数据库
+
+```bash
+docker compose up -d --build
+docker compose ps
+docker compose logs -f api
+```
+
+Caddy 会在域名 DNS 正确、80/443 端口可访问时自动配置 HTTPS。检查：
+
+```
+https://你的API域名/health
+```
+
+正常应返回 `{"ok":true,"service":"ai-waiting-experiment"}`。
+
+## 六、创建数据表
+
+首次启动后执行：
+
+```bash
+docker compose exec -T db psql -U study -d ai_waiting -f /schema.sql
+```
+
+如果容器中没有该文件，请执行下面命令把 schema 输入到数据库，或将 schema.sql 挂载进数据库容器：
+
+```bash
+docker compose exec -T db psql -U study -d ai_waiting < backend/schema.sql
+```
+
+（项目 compose 会将 `backend/schema.sql` 挂载为数据库初始化脚本；空数据库首次启动时会自动建表。）
+
+## 七、连接 GitHub Pages 前端
+
+1. 在 GitHub 仓库打开 `config.js`。
+2. 将 `window.API_BASE = ""; ` 修改为你的 API 根地址，例如 `window.API_BASE = "https://api.example.com";`。
+3. 提交修改，等待 GitHub Pages 自动部署。
+4. 参与者网页仍为：`https://haotianzhu480.github.io/ai-waiting-experiment/`。
+
+前端与 API 必须使用 HTTPS；CORS 的 `ALLOWED_ORIGINS` 必须与实际网页来源完全一致。
+
+## 八、正式招募前必须做 pilot
+
+至少使用研究者自己的测试参与码完成多轮完整测试：
+1. 能成功开始并获得六种实验条件之一。
+2. 分别测试 2、9、20 秒条件，记录服务器端首文本延迟和浏览器观察延迟。
+3. 每个任务能多轮聊天；聊天记录写入数据库。
+4. 三个任务完成后问卷提交成功。
+5. 检查数据库中 sessions 状态为 completed，且 chat_turns 保存了所有轮次。
+6. 测试手机浏览器、网络中断、重复提交和 AI 服务异常。
+7. 备份数据库并验证能够恢复；设置 API 预算告警与速率限制。
+8. 固定供应商、模型 ID、参数和实验版本，变更后重新 pilot。
+
+## 数据查看与备份
+
+进入 PostgreSQL 容器查询：
+```bash
+docker compose exec db psql -U study -d ai_waiting
+```
+常用查询：
+```sql
+SELECT condition, status, COUNT(*) FROM experiment_sessions GROUP BY condition, status;
+SELECT * FROM experiment_sessions ORDER BY created_at DESC;
+SELECT * FROM experiment_chat_turns ORDER BY created_at;
+```
+备份：
+```bash
+docker compose exec -T db pg_dump -U study ai_waiting > backup.sql
+```
+备份文件含研究数据，必须妥善保护，不要上传公开仓库。
+
+## 重要研究与合规提醒
+
+- 参与者对话会发送给你配置的 AI 服务商处理；知情同意中必须明确说明服务商、数据类别、处理目的和保存期限。
+- 不收集姓名、电话、地址等不必要的身份信息。对话可能包含参与者主动输入的个人信息，需明确提醒不要输入。
+- 正式招募前取得导师 / 学校 / 机构要求的伦理审批。
+- 依据模型服务商政策确认研究用途、数据处理区域、日志保留和跨境传输要求。
+- 服务器首文本延迟是服务器接收请求到发送首个文本增量的时间，不是严格的端到端用户感知延迟。
+- 当前 delta 节流不是 tokenizer 级精确 25 tokens/s 控制。
+- 当前分配策略为近似均衡随机，不是严格区组随机化。
