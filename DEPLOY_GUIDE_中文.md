@@ -39,7 +39,7 @@ cd ai-waiting-experiment
 cp .env.example .env
 ```
 
-编辑 `.env`，填写：
+编辑 `.env`，填写（数据库密码建议使用足够长的随机字母和数字组合，避免特殊字符导致连接字符串转义问题）：
 - `API_DOMAIN`：你的 API 域名，例如 `api.example.com`
 - `POSTGRES_PASSWORD`：自行生成的强随机数据库密码
 - `LLM_API_KEY`：所选 AI 服务商的 API Key
@@ -68,19 +68,15 @@ https://你的API域名/health
 
 ## 六、创建数据表
 
-首次启动后执行：
+项目的 Docker Compose 已将 `backend/schema.sql` 挂载为 PostgreSQL 初始化脚本。**第一次启动、数据库卷为空时会自动建表**，无需手动执行。
 
-```bash
-docker compose exec -T db psql -U study -d ai_waiting -f /schema.sql
-```
-
-如果容器中没有该文件，请执行下面命令把 schema 输入到数据库，或将 schema.sql 挂载进数据库容器：
+如果数据库已经初始化过，而你后来修改了 schema，可手动执行：
 
 ```bash
 docker compose exec -T db psql -U study -d ai_waiting < backend/schema.sql
 ```
 
-（项目 compose 会将 `backend/schema.sql` 挂载为数据库初始化脚本；空数据库首次启动时会自动建表。）
+注意：不要为了重新建表而随意删除 PostgreSQL 数据卷，否则会丢失实验数据。
 
 ## 七、连接 GitHub Pages 前端
 
