@@ -8,6 +8,7 @@ from typing import Any
 
 import httpx
 import psycopg
+from psycopg.rows import dict_row
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -43,7 +44,7 @@ def utcnow() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 def db():
-    return psycopg.connect(DATABASE_URL)
+    return psycopg.connect(DATABASE_URL, row_factory=dict_row)
 
 def error(message: str, status: int = 400):
     return JSONResponse({"error": message}, status_code=status)
