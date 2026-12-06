@@ -1,0 +1,7 @@
+.env
+*.sql.bak
+backup*.sql
+__pycache__/
+*.py[cod]
+.venv/
+venv/
