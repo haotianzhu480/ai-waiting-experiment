@@ -10,6 +10,18 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ai_waiting_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ai_waiting_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -23,3 +35,17 @@ jobs:
         run: |
           cp .env.example .env
           docker compose config -q
+      - name: Test participant interactions
+        run: node tests/client.cjs
+      - name: Test all six conditions using PostgreSQL and a simulated model
+        env:
+          DATABASE_URL: postgresql://postgres:ci@127.0.0.1:5432/ai_waiting_ci
+          LLM_API_KEY: ci-mock
+          LLM_MODEL: ci-mock
+          LLM_BASE_URL: https://example.invalid/v1
+          STUDY_ACCESS_CODE: ci-local
+        run: |
+          PYTHONPATH=. python tests/test_study.py
+          psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -f backend/export.sql > "$RUNNER_TEMP/turns.csv"
+          test "$(wc -l < "$RUNNER_TEMP/turns.csv")" = 19
+          ! grep -Eq 'session_token|user_prompt|assistant_response' "$RUNNER_TEMP/turns.csv"
