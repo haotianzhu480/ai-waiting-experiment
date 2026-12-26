@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"><meta name="referrer" content="no-referrer"><meta name="description" content="在线体验三个模拟 AI 对话任务和一份简短问卷，无需登录，作答不会上传。"><title>AI 等待体验研究｜在线演示</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f6f4;color:#163d38;font:16px/1.75 system-ui,"Microsoft YaHei",sans-serif}
+main,header{max-width:900px;margin:auto;padding:0 22px}header,.row,.bar{display:flex;align-items:center;justify-content:space-between;gap:14px}header{height:84px;font-weight:700}
+.mark{background:#105e54;color:white;border-radius:12px;padding:4px 10px;font-size:20px;margin-right:10px}
+main{margin-bottom:60px}.card{background:white;border:1px solid #dce6e1;border-radius:24px;box-shadow:0 14px 46px #153b3109;padding:clamp(20px,5vw,48px)}
+.hidden,[hidden]{display:none!important}.hero{position:relative;overflow:hidden;background:#0e5149;color:#fff;padding:36px 38px;border-radius:20px;margin-bottom:26px;isolation:isolate}
+.hero svg{position:absolute;right:-26px;top:0;height:100%;z-index:-1}.hero p{max-width:70%;color:#dbf5e9;margin:0}.hero small{color:#bcebd3;letter-spacing:2px}
+h1,h2,p{margin:0 0 14px}h1{font-size:clamp(23px,4vw,35px);line-height:1.4;margin:8px 0 14px}h2{font-size:24px}
+.muted,.notice,small{color:#58726b;font-size:14px}.notice{margin:20px 0}.task{background:#eff7f3;border-left:4px solid #439482;padding:18px 20px;border-radius:5px 15px 15px 5px}.task p{margin:5px 0 0}
+button,input,select,textarea{font:inherit;accent-color:#0c7060}label{display:block;margin:12px 0 6px}
+input:not([type=checkbox],[type=radio]),textarea,select{display:block;width:100%;padding:12px;border:1px solid #c8d9d1;border-radius:12px;background:white;color:inherit}
+input[type=checkbox]{width:18px;height:18px;vertical-align:middle;margin-right:10px}textarea{resize:vertical}
+button{background:#096557;color:white;padding:11px 26px;border:0;border-radius:12px;font-weight:600;cursor:pointer;white-space:nowrap}button:hover{background:#084b42}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #dfa746;outline-offset:2px}.error{color:#a33925}#chat{overflow:auto;max-height:46vh;margin:18px 0;scrollbar-width:thin}
+.msg{white-space:pre-wrap;overflow-wrap:anywhere;padding:14px 18px;border-radius:16px;background:#f1f5f4;margin:10px 5px 10px 0}.user{margin-left:12%;background:#d9efe6}
+#status{min-height:26px;margin-top:8px}#qs>div{border-bottom:1px solid #dce6e1;padding:18px 0}.scale{display:grid;grid-template-columns:repeat(7,1fr);gap:7px}
+.scale label{text-align:center;border:1px solid #dce6e1;padding:8px 0;border-radius:10px;position:relative;cursor:pointer;margin:0}.scale input{position:absolute;opacity:0}.scale label:has(:checked){background:#096557;color:white}.scale label:focus-within{outline:2px solid #dfa746}
+.track{height:5px;background:#e0ece6;border-radius:4px;margin:0 0 24px}.track i{display:block;background:#13846c;height:100%;border-radius:4px}
+@media(max-width:640px){header,main{padding:0 12px}header{height:66px;font-size:14px}.hero{padding:22px}.hero svg{opacity:.28}.hero p{max-width:none}.row{flex-direction:column;align-items:stretch}.scale{gap:4px}.card{border-radius:16px}.muted{font-size:13px}#chat{max-height:40vh}}
+
+#mode{border-radius:30px;background:#daeee4;color:#105a4e;padding:4px 12px;font-weight:600}
+#privacy{color:#315a50}.minor{color:#146252;background:#e3f2ec}.minor:hover{background:#cfe8df}
+#start{margin-top:12px}button{min-height:44px}#finish{white-space:normal}
+#chat:empty{display:none}#chat .msg{border-radius:16px 16px 16px 3px}#chat .user{border-radius:16px 16px 3px 16px}
+#status{color:#155d52}#done p{max-width:38em}header{flex-wrap:wrap}#tools{display:flex;gap:10px;flex-wrap:wrap}
+@media(max-width:520px){header{gap:4px}#mode{font-size:12px;padding:3px 8px}.mark{padding:3px 6px;margin-right:5px}.hero{padding:20px 16px}.hero svg{opacity:.18}#start,#finish,#submit{width:100%}.card{padding:16px}.scale label{min-height:44px}.track{margin-bottom:12px}}
+</style></head><body>
+<header><span><span class="mark">≈</span>人机交互研究室</span><span class="muted" id="mode">在线演示</span></header><main>
+<section id="intro" class="card">
+<div class="hero"><svg viewBox="0 0 280 220" aria-hidden="true" fill="none" stroke="#9cdbc1" stroke-width="1.4">
+<ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(0 160 110)" opacity=".55"/><ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(13 160 110)" opacity=".55"/><ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(26 160 110)" opacity=".55"/><ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(39 160 110)" opacity=".55"/><ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(52 160 110)" opacity=".55"/><ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(65 160 110)" opacity=".55"/><ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(78 160 110)" opacity=".55"/><ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(91 160 110)" opacity=".55"/><ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(104 160 110)" opacity=".55"/><ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(117 160 110)" opacity=".55"/><ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(130 160 110)" opacity=".55"/><ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(143 160 110)" opacity=".55"/><ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(156 160 110)" opacity=".55"/><circle cx="160" cy="110" r="12" fill="#ffd879" stroke="none"/><circle cx="248" cy="51" r="5" fill="white"/></svg>
+<small>模拟对话　/　3 个任务</small><h1>生成式 AI 等待体验研究</h1><p>完成三个简短的对话任务，再体验一份关于等待感受的问卷。</p></div>
+<div class="task"><b>如何体验</b><p>每个任务都准备了一条消息。点击发送，等待示例回复，再写下你的最终答案。三项任务完成后进入问卷。</p></div>
+<p class="notice" id="privacy">这是流程演示，回复为预设文本，不会根据你的输入实时生成。作答不会上传或保存，刷新页面会重新开始。请勿填写个人信息。</p>
+<label><input id="ageok" type="checkbox">我确认自己年满18周岁。</label><label><input id="consent" type="checkbox">我已了解演示说明，自愿体验。</label><p role="alert" id="err" class="error"></p><button id="start">开始演示 →</button></section>
+<section id="study" class="card hidden"><div class="track"><i id="progress"></i></div><p id="cond" class="muted"></p><h2 id="heading"></h2><div id="task" class="task"></div><div id="chat" aria-label="模拟对话"></div><label>发送消息（模拟对话）</label><div class="row"><textarea autocomplete="off" id="prompt" maxlength="4000" rows="3"></textarea><button id="send">发送</button></div><p role="status" id="status" class="muted"></p><label>本任务最终答案</label><textarea autocomplete="off" id="answer" placeholder="请用自己的话写下答案" rows="4"></textarea><p><button id="finish" disabled>完成本任务</button></p></section>
+<section id="survey" class="card hidden"><h2>实验体验问卷</h2><p class="muted">请根据三次任务的整体体验作答。时长题从 1（很短）到 7（很长），快慢题从 1（很慢）到 7（很快），其余题从 1（非常不同意）到 7（非常同意）。</p><div id="qs"></div><label>等待期间主要做了什么？</label><textarea autocomplete="off" id="activities"></textarea><label>其他意见（选填）</label><textarea autocomplete="off" id="comment"></textarea><label>年龄（选填）</label><input id="age" type="number" min="18"><label>生成式 AI 使用频率</label><select id="freq"><option value="">请选择（选填）</option><option>每天多次</option><option>每天一次左右</option><option>每周数次</option><option>每周一次或更少</option></select><p role="alert" id="serr" class="error"></p><button id="submit">完成体验</button></section>
+<section id="done" class="card hidden"><h1>演示完成</h1><p>你已体验三个任务和问卷。没有上传或保存你的回答。</p><p id="receipt" class="task"></p><div id="tools"><button id="restart">重新体验</button><button class="minor" id="share">复制演示链接</button></div><p id="copied" role="status"></p></section></main>
+<script>
+"use strict";
+const tasks={
+creation:[
+["活动口号创作","为高校绿色生活周创作5条简短口号，并说明最有传播潜力的一条。"],
+["头脑风暴","为预算有限的小型社区书店提出6个吸引年轻人的低成本活动点子，并选出2个优先方案。"],
+["文章补全","续写一段关于搬到新城市、逐渐建立日常归属感的短文，补充约120—180字的结尾，语气平实温和。"]
+],
+advice:[
+["专注策略建议","为远程办公时容易被社交媒体、即时消息和家务打断的同事制定具体可执行的专注策略，并说明如何开始。"],
+["职业选择备忘录","帮一位同时获得内部晋升和外部新工作 offer 的朋友梳理决策因素。外部薪酬更高但通勤更长、团队文化未知；内部机会稳定但职责变化有限。"],
+["给朋友的回信","写一封真诚、支持但不盲目鼓励的回信，回应一位想辞职成为全职艺术家、但收入不稳定且担心家人反对的朋友。"]
+]};
+
+const replies={
+  "creation": [
+    "五条口号：① 走一步，少一点碳。② 带杯出门，给地球减负。③ 旧物新生，校园常青。④ 光盘行动，从我这餐开始。⑤ 今天，把车留给风。\n我推荐第三条。它简短押韵，也适合配合校园闲置物品交换活动。",
+    "可以试试旧书盲盒、书名接龙、夜读一小时、手写推荐卡、书店寻宝和封面临摹。\n优先尝试推荐卡与旧书盲盒。前者只需纸笔，后者可以由读者带书交换，都适合小场地。",
+    "搬来第三个月，我终于不用看地图就能走回住处。巷口卖早点的阿姨记住了我不加葱，楼下的小狗也肯让我摸摸它的脑袋。周六下午，我把窗边那盆长出新叶的薄荷分了一半送给邻居。回家的路上，风里有刚出炉的面包香。我忽然发现，我已经开始期待这里的明天了。"
+  ],
+  "advice": [
+    "先试一天：上午安排两段 25 分钟的专注时间，关闭非紧急通知，把手机留在另一个房间。事先告诉同事回复消息的时间，紧急情况可电话联系。晚些时候回顾打断来源，再调整时段。",
+    "把两个岗位按实际到手收入、通勤时间、成长机会和管理风格列成表格。先向新团队询问典型工作日和试用期标准，再向现公司确认晋升后的职责与资源。给自己设一条不能接受的通勤上限，再比较其余收益。",
+    "亲爱的朋友，我知道你为艺术投入了很多，也理解你想拥有完整创作时间的心情。辞职前，不妨先做一次三个月的试验，记录订单、支出和创作时间。等收入和储备能支持你的基本生活，再一起讨论转型的时机。我愿意陪你梳理第一份计划。"
+  ]
+};
+const followups={
+ creation:["可以从读者角度再挑一次：哪一句读一遍就能记住？把它放到海报上试试。","先试办一场，用到场人数、参与成本和再次到店意愿来决定是否继续。","不妨保留一个细节，比如邻居接过薄荷时的表情，让归属感自然地显现出来。"],
+ advice:["先观察一天，记下每次中断的原因，第二天只调整出现最频繁的一项。","把多出的通勤时间换算成每周小时数，再衡量这部分时间对生活的影响。","可以先问问朋友最担心什么，再一起讨论一项可逆的小尝试。"]
+};
+const $=id=>document.getElementById(id);
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+let type,delay,index=0,turns=0,busy=false;
+function show(id){["intro","study","survey","done"].forEach(x=>$(x).classList.toggle("hidden",x!==id));window.scrollTo(0,0)}
+
+$("start").onclick=()=>{
+ if(!$("ageok").checked||!$("consent").checked){$("err").textContent="请先确认年龄和演示说明。";return}
+ const group=Math.floor(Math.random()*6);
+ type=group<3?"creation":"advice";
+ delay=[2,9,20][group%3];
+ render();
+};
+function render(){
+ const [title,prompt]=tasks[type][index];
+ $("progress").style.width=((index+1)/3*100)+"%";
+ $("cond").textContent="任务 "+(index+1)+" / 3　·　模拟对话";
+ $("heading").textContent=title;
+ $("task").textContent=prompt;
+ $("prompt").value=prompt;
+ $("answer").value="";
+ $("status").textContent="可直接发送预填消息。回复为示例文本。";
+ $("chat").innerHTML="";
+ $("finish").disabled=true;
+ $("finish").textContent=index===2?"完成任务，进入问卷":"完成任务，继续";
+ $("send").textContent="发送";
+ turns=0;
+ show("study");
+}
+function add(who,txt){
+ const el=document.createElement("div");
+ el.className=who==="你"?"msg user":"msg";
+ el.textContent=who+"："+txt;
+ $("chat").append(el);
+ $("chat").scrollTop=$("chat").scrollHeight;
+ return el;
+}
+$("send").onclick=async()=>{
+ if(busy)return;
+ const prompt=$("prompt").value.trim();
+ if(!prompt){$("status").textContent="请先输入消息。";return}
+ busy=true;
+ $("send").disabled=$("prompt").disabled=$("finish").disabled=true;
+ add("你",prompt);
+ $("prompt").value="";
+ const out=add("模拟助手","正在等待回复…");
+ $("status").textContent="消息已发送，请稍候。";
+ await wait(delay*1000);
+ const reply=turns?followups[type][index]:replies[type][index];
+ for(let i=0;i<reply.length;i+=5){
+   out.textContent="模拟助手："+reply.slice(0,i+5);
+   $("chat").scrollTop=$("chat").scrollHeight;
+   if(i+5<reply.length)await wait(40);
+ }
+ turns++;busy=false;
+ $("send").disabled=$("prompt").disabled=$("finish").disabled=false;
+ $("send").textContent="追问";
+ $("prompt").placeholder="可输入追问，查看补充示例";
+ $("status").textContent="可填写最终答案。追问会展示固定的补充示例。";
+};
+$("finish").onclick=()=>{
+ if(busy||!turns)return;
+ if(!$("answer").value.trim()){$("status").textContent="请先填写本任务最终答案。";$("answer").focus();return}
+ $("answer").value="";$("chat").innerHTML="";$("prompt").value="";
+ if(++index<3)render();else buildSurvey();
+};
+const qids=["perceived_wait","time_passed","uncertainty","boredom","anxiety","annoyance","pleasantness","thoughtful","useful","satisfaction"],qlabs=["整体而言，你觉得刚才 AI 回复时的等待有多长？","等待时，你觉得时间过得有多快？","等待过程中，我不确定 AI 何时会开始回复。","等待过程中，我感到无聊。","等待过程中，我感到焦虑或着急。","等待过程中，我感到烦躁。","整体而言，这段等待体验是愉悦的。","我认为 AI 的延迟意味着它正在更认真地思考。","我认为 AI 给出的回复是有用的。","我对这次 AI 交互总体感到满意。"];
+function buildSurvey(){$("qs").innerHTML="";qids.forEach((id,i)=>{let d=document.createElement("div");d.innerHTML="<p>"+(i+1)+". "+qlabs[i]+"</p>";let row=document.createElement("div");row.className="scale";for(let n=1;n<=7;n++){let l=document.createElement("label");l.innerHTML='<input type="radio" name="'+id+'" value="'+n+'">'+n;row.append(l)}d.append(row);const ends=document.createElement("small");ends.className="bar";ends.innerHTML=i===0?"<span>很短</span><span>很长</span>":i===1?"<span>很慢</span><span>很快</span>":"<span>非常不同意</span><span>非常同意</span>";d.append(ends);$("qs").append(d)});show("survey")}
+
+$("submit").onclick=()=>{
+ for(const id of qids){
+  if(!document.querySelector('input[name="'+id+'"]:checked')){
+    $("serr").textContent="请完成全部 10 道评分题。";
+    document.querySelector('input[name="'+id+'"]').focus();return;
+  }
+ }
+ if(!$("age").reportValidity())return;
+ $("survey").replaceChildren();
+ $("receipt").textContent="本次随机分组："+(type==="creation"?"创作":"建议")+"任务，预设等待 "+delay+" 秒。重新体验将重新随机分组。";
+ show("done");
+};
+$("restart").onclick=()=>location.reload();
+$("share").onclick=async()=>{
+ const url=location.origin+location.pathname;
+ try{await navigator.clipboard.writeText(url);$("copied").textContent="演示链接已复制。"}
+ catch{$("copied").textContent=url}
+};
+</script></body></html>
