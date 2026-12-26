@@ -49,3 +49,5 @@ jobs:
           psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -f backend/export.sql > "$RUNNER_TEMP/turns.csv"
           test "$(wc -l < "$RUNNER_TEMP/turns.csv")" = 19
           ! grep -Eq 'session_token|user_prompt|assistant_response' "$RUNNER_TEMP/turns.csv"
+          psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -f backend/export_sessions.sql > "$RUNNER_TEMP/sessions.csv"
+          test "$(wc -l < "$RUNNER_TEMP/sessions.csv")" = 7

@@ -4,7 +4,7 @@ COPY (
          s.status, s.created_at, s.completed_at, t.task_index, t.id AS turn_id,
          t.first_token_server_ms, t.total_server_ms,
          t.first_token_server_ms - 1000 * s.delay_seconds AS excess_ms,
-         (SELECT count(*) FROM jsonb_array_elements(s.event_log_json) e
+         (SELECT count(*) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.event_log_json)='array' THEN s.event_log_json ELSE '[]'::jsonb END) e
           WHERE e->>'type'='turn_unconfirmed') AS unconfirmed_session_turns,
          CASE WHEN s.survey_json->>'perceived_wait' ~ '^[1-7]$' THEN s.survey_json->>'perceived_wait' END AS perceived_wait,
          CASE WHEN s.survey_json->>'time_passed' ~ '^[1-7]$' THEN s.survey_json->>'time_passed' END AS time_passed,
