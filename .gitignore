@@ -7,3 +7,7 @@ __pycache__/
 venv/
 exports/
 *.dump
+
+.local-study/
+*.sqlite3*
+.runtime/

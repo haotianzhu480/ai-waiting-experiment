@@ -29,6 +29,7 @@ def run():
         return httpx.Response(200, text=line + ("" if text == "cut" else "data: [DONE]\n\n"))
 
     def mock_client(**kwargs):
+        kwargs.pop("transport", None)
         return real_client(transport=httpx.MockTransport(fake_stream), **kwargs)
 
     def exercise(_):

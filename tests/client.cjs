@@ -1,6 +1,6 @@
 const vm=require('node:vm'), assert=require('node:assert/strict'),fs=require('node:fs');
 const html=fs.readFileSync('index.html','utf8');
-const els={}, node=()=>({classList:{toggle(){}},append(){},value:""});
+const els={}, node=()=>({style:{},classList:{toggle(){}},append(){},value:""});
 let clock=0, chunks=[];
 const c=vm.createContext({
   window:{API_BASE:"https://example.invalid",scrollTo(){}},

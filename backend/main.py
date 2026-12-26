@@ -43,6 +43,9 @@ CONDITIONS = [
 def utcnow() -> str:
     return datetime.now(timezone.utc).isoformat()
 
+provider_transport = None
+
+
 def db():
     return psycopg.connect(DATABASE_URL, row_factory=dict_row)
 
@@ -76,6 +79,8 @@ def health():
 @app.post("/start")
 async def start(request: Request):
     body = await request.json()
+    if not isinstance(body, dict):
+        return error("请求格式有误。")
     if body.get("consent") is not True or body.get("age_confirmed") is not True:
         return error("请先确认年龄及知情同意。")
     if not STUDY_ACCESS_CODE:
@@ -117,6 +122,8 @@ async def start(request: Request):
 async def chat(request: Request):
     request_started = time.monotonic()
     body = await request.json()
+    if not isinstance(body, dict):
+        return error("请求格式有误。")
     sid, token = body.get("session_id"), body.get("session_token")
     with db() as conn:
         session = session_for(conn, sid, token)
@@ -151,8 +158,13 @@ async def chat(request: Request):
     messages = [{"role": "system", "content": instructions}, *safe_history,
                 {"role": "user", "content": prompt.strip()}]
     headers = {"Authorization": f"Bearer {LLM_API_KEY}", "Content-Type": "application/json"}
+    if provider_transport is not None:
+        headers["X-Pilot-Task"] = f"{session['task_type']}/{task_index}"
     payload = {"model": LLM_MODEL, "messages": messages, "stream": True,
                "temperature": 0.7, "max_tokens": 1200}
+
+    if LLM_BASE_URL in ("https://api.deepseek.com", "https://api.deepseek.com/v1"):
+        payload["thinking"] = {"type": "disabled"}
 
     async def generate():
         answer = []
@@ -160,7 +172,7 @@ async def chat(request: Request):
         first_sent = False
         stream_done = False
         try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=20.0)) as client:
+            async with httpx.AsyncClient(transport=provider_transport, timeout=httpx.Timeout(120.0, connect=20.0)) as client:
                 async with client.stream(
                     "POST", f"{LLM_BASE_URL}/chat/completions",
                     headers=headers, json=payload

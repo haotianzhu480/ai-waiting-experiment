@@ -37,6 +37,10 @@ jobs:
           docker compose config -q
       - name: Test participant interactions
         run: node tests/client.cjs
+      - name: Test local SQLite pilot and exports
+        run: |
+          PYTHONPATH=. python tests/local_smoke.py
+          PYTHONPATH=. python tests/deepseek_contract.py
       - name: Test all six conditions using PostgreSQL and a simulated model
         env:
           DATABASE_URL: postgresql://postgres:ci@127.0.0.1:5432/ai_waiting_ci
