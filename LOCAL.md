@@ -2,12 +2,18 @@
 
 本机仅供研究者演示和内部试跑。GitHub Pages 不会运行 local.py。服务器仅监听 127.0.0.1，不能将本机链接发给被试。不要转发端口。
 
-## Windows 启动
+## 桌面快捷方式（Windows）
+
+双击 setup.cmd 一次。图标指向当前文件夹，移动项目后需重新设置。日常双击「AI 实验网页」或「AI 研究者后台」即可。旧版 start.cmd 若正在运行，请先关闭。后台使用 45 秒内一次有效的登录链接，锁定后再次双击图标。能访问此 Windows 账户的人也能通过快捷方式查看数据，请勿与参与者共用未锁定的账户。
+
+初次启动使用模拟模式。展开后台的「模式与本机设置」，可启用 DeepSeek、切回模拟、清除密钥或停止后台服务。模式切换会停止旧服务，请先完成当前任务，再重新双击图标。切换后请关闭旧标签页。密钥和模式保存在 .local-study/settings.bin，由当前 Windows 账户的 DPAPI 加密。数据库本身仍是未加密的 SQLite。后台可下载含会话、计时两张表的 Excel 文件。关闭网页不会停止桌面服务，重启电脑后双击图标即可再次运行。
+
+## 传统命令行启动
 
 双击 start.cmd，按 1 启动离线演示，按 2 连接 DeepSeek。首次运行需要 Python 3.12，缺少依赖会尝试通过 pip 安装。也可以在配置好的虚拟环境中执行以下命令。
 
 ```
-python -m pip install -r backend/requirements.txt
+python -m pip install -r backend/requirements.txt openpyxl==3.1.5
 python local.py
 ```
 

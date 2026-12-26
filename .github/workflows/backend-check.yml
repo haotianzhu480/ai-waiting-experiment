@@ -28,9 +28,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install backend dependencies
-        run: pip install -r backend/requirements.txt
+        run: pip install -r backend/requirements.txt openpyxl==3.1.5
       - name: Check Python syntax
-        run: python -m py_compile backend/main.py
+        run: python -m py_compile backend/main.py desktop.pyw desktop_support.py install_desktop.py
       - name: Validate Docker Compose configuration
         run: |
           cp .env.example .env

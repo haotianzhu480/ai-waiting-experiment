@@ -42,4 +42,22 @@ with tempfile.TemporaryDirectory() as temp:
         assert len(list(csv.DictReader(io.StringIO(r.text)))) == count
         assert auth["session_token"] not in r.text
     assert not (Path(temp)/"deepseek.sqlite3").exists()
+    from openpyxl import load_workbook
+    import desktop_support as desktop
+    desktop.STATE = Path(temp)
+    assert client.get("/research/excel").status_code == 403
+    book = load_workbook(io.BytesIO(client.get("/research/excel",headers=headers).content))
+    assert [s.max_row for s in book] == [2, 4]
+    assert "session_token" not in [c.value for c in book.worksheets[0][1]]
+    from types import SimpleNamespace
+    app.state.desktop_server = SimpleNamespace(should_exit=False)
+    def login(value):
+        return client.post("/desktop/login",json={"ticket":value})
+    ticket = desktop.issue_ticket()
+    assert login("wrong").status_code == 403
+    assert login(ticket).json()["token"] == "test-admin"
+    assert login(ticket).status_code == 403
+    assert client.post("/desktop/control",json={"action":"stop"}).status_code == 403
+    assert client.post("/desktop/control",headers=headers,json={"action":"stop"}).status_code == 200
+    assert app.state.desktop_server.should_exit
     print("Local pilot passed: 3 timed replies, saved questionnaire, retry, dashboard and CSV.")

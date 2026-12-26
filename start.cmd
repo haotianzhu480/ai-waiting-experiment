@@ -7,10 +7,10 @@ set "PYTHONPATH="
 set "PY=%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe"
 if not exist "%PY%" set "PY=python"
 if exist ".runtime\uvicorn" set "PYTHONPATH=%CD%\.runtime"
-"%PY%" -c "import fastapi,uvicorn,psycopg,httpx" 2>nul
+"%PY%" -c "import fastapi,uvicorn,psycopg,httpx,openpyxl" 2>nul
 if errorlevel 1 (
   if not exist ".venv\Scripts\python.exe" "%PY%" -m venv .venv
-  ".venv\Scripts\python.exe" -m pip install -r backend\requirements.txt
+  ".venv\Scripts\python.exe" -m pip install -r backend\requirements.txt openpyxl==3.1.5
   if errorlevel 1 goto stop
   set "PY=.venv\Scripts\python.exe"
 )

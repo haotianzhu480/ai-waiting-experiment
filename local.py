@@ -86,6 +86,8 @@ def build(live, key, admin, data_dir=DATA):
     if not live:
         api.provider_transport = httpx.MockTransport(sample)
     app = api.app
+    from desktop_support import attach
+    attach(app, admin)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1"])
 
     @app.middleware("http")
@@ -124,10 +126,38 @@ def build(live, key, admin, data_dir=DATA):
             turns = conn.execute("""SELECT session_id, id, task_index, first_token_server_ms,
                 total_server_ms, created_at FROM experiment_chat_turns ORDER BY id""").fetchall()
         if kind == "summary":
-            return dict(mode=mode, groups=[dict(name=c["condition"],
+            return dict(mode=mode, desktop=hasattr(app.state,"desktop_server"), groups=[dict(name=c["condition"],
                 started=sum(r["condition"]==c["condition"] for r in sessions),
                 completed=sum(r["condition"]==c["condition"] and r["status"]=="completed"
                               for r in sessions)) for c in api.CONDITIONS], turns=len(turns))
+        if kind == "excel":
+            from openpyxl import Workbook
+            from openpyxl.styles import Font, PatternFill
+            book = Workbook()
+            sheet = book.active
+            sheet.title = "会话与问卷"
+            sheet.append(["会话编号","实验条件","状态","开始时间 UTC","完成时间 UTC","首段隐藏次数","未确认次数",*api.SCALES])
+            for row in sessions:
+                survey = json.loads(row["survey_json"])
+                events = [e for e in json.loads(row["event_log_json"]) if isinstance(e,dict)]
+                sheet.append([*list(row)[:5],
+                    sum(e.get("type")=="first_text_dom" and e.get("hidden") is True for e in events),
+                    sum(e.get("type")=="turn_unconfirmed" for e in events),
+                    *[survey.get(k) for k in api.SCALES]])
+            times = book.create_sheet("对话计时")
+            times.append(["会话编号","轮次编号","任务序号","服务端首段毫秒","服务端总毫秒","保存时间 UTC"])
+            for row in turns:
+                times.append(list(row))
+            for ws in book:
+                ws.freeze_panes = "B2"
+                ws.auto_filter.ref = ws.dimensions
+                for cell in ws[1]:
+                    cell.fill = PatternFill("solid",fgColor="105E54")
+                    cell.font = Font(color="FFFFFF",bold=True)
+                    ws.column_dimensions[cell.column_letter].width = 40 if cell.column == 1 else (36 if "UTC" in cell.value else 20)
+            output = io.BytesIO()
+            book.save(output)
+            return Response(output.getvalue(),media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
         if kind not in ("sessions","turns"):
             return Response(status_code=404)
         buf = io.StringIO()

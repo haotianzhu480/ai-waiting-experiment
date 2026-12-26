@@ -10,8 +10,17 @@ input{background:#edf4ef;color:inherit;width:min(84%,310px);cursor:text}table{wi
 <small>人机交互研究室　/　本地预实验</small><h1>研究者后台</h1>
 <section><form id="login"><label>输入启动窗口中的研究者口令<br><input type="password" autocomplete="off" id="password" required></label> <button>查看数据</button></form>
 <div hidden id="board"><div id="stats"></div><table><thead><tr><th>条件</th><th>已开始</th><th>已完成</th><th>完成率</th></tr></thead><tbody></tbody></table>
-<button onclick="download('sessions')">导出会话 CSV</button> <button onclick="download('turns')">导出对话计时 CSV</button> <button onclick="refresh()">刷新</button> <button onclick="location.reload()">锁定</button>
-<p>每次开始生成一个会话。导出不包含身份令牌、对话原文或开放题文本。请妥善保管下载文件。</p></div>
+<button onclick="download('excel')">导出 Excel</button> <button onclick="download('sessions')">导出会话 CSV</button> <button onclick="download('turns')">导出对话计时 CSV</button> <button onclick="refresh()">刷新</button> <button onclick="location.reload()">锁定</button>
+<p>每次开始生成一个会话。导出不包含身份令牌、对话原文或开放题文本。请妥善保管下载文件。</p>
+<details hidden id="controls"><summary>模式与本机设置</summary>
+<p>切换前请先完成当前实验。设置后服务将停止，下次双击图标会使用新模式。真实对话会传给 DeepSeek 并按用量收费。</p>
+<input type="password" autocomplete="off" id="apiKey" placeholder="首次启用或更换时填写 API Key">
+<button onclick="control('deepseek')">保存并启用 DeepSeek</button>
+<button onclick="control('demo')">改用模拟模式</button>
+<button onclick="control('forget')">清除密钥并改用模拟</button>
+<button onclick="control('stop')">停止服务</button>
+<p>密钥由 Windows 当前账户加密保存。仅在自己的账户使用本机快捷方式，离开前请锁定电脑。</p>
+</details></div>
 <div id="err" role="alert"></div></section>
 <script>
 const $=id=>document.getElementById(id);
@@ -23,7 +32,7 @@ async function read(kind){
 }
 async function refresh(){
  try{
- const d=await (await read("summary")).json();mode=d.mode;
+ const d=await (await read("summary")).json();mode=d.mode;$("controls").hidden=!d.desktop;
  $("login").hidden=true;$("board").hidden=false;$("err").textContent="";
  const sum=k=>d.groups.reduce((a,g)=>a+g[k],0);
  $("stats").textContent=(mode==="demo"?"模拟演示":"DeepSeek")+"　已完成 "+sum("completed")+" / "+sum("started")+"　已保存 "+d.turns+" 轮对话";
@@ -37,7 +46,27 @@ async function refresh(){
 $("login").onsubmit=e=>{e.preventDefault();token=$("password").value.trim();$("password").value="";refresh()};
 async function download(kind){
  try{const a=document.createElement("a");a.href=URL.createObjectURL(await (await read(kind)).blob());
- a.download=mode+"-"+kind+"-"+Date.now()+".csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
+ a.download=mode+"-"+kind+"-"+Date.now()+(kind==="excel"?".xlsx":".csv");a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
  catch(e){$("err").textContent=e.message}
 }
+async function control(action){
+ if(!confirm("确认停止本机服务？当前未提交的作答将无法继续。"))return;
+ const key=action==="deepseek"?$("apiKey").value.trim():"";$("apiKey").value="";
+ try{
+ const r=await fetch("/desktop/control",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({action,key})});
+ if(!r.ok)throw Error((await r.json()).error||"操作失败");
+ token="";$("board").hidden=true;$("err").textContent="服务已停止。需要时请再次双击桌面图标。";
+ }catch(e){$("err").textContent=e.message}
+}
+async function unlock(){
+ const ticket=new URLSearchParams(location.hash.slice(1)).get("ticket");
+ if(!ticket)return;
+ history.replaceState(null,"","/admin");
+ try{
+ const r=await fetch("/desktop/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ticket})});
+ if(!r.ok)throw Error();
+ token=(await r.json()).token;await refresh();
+ }catch{$("err").textContent="登录已过期，请重新双击研究者后台图标。"}
+}
+unlock();
 </script></html>
