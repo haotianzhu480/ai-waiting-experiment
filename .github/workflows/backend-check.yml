@@ -8,6 +8,20 @@ on:
   workflow_dispatch:
 
 jobs:
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r backend/requirements.txt openpyxl==3.1.5
+      - name: Verify Windows shortcuts, local HTTP login and encrypted settings
+        run: |
+          python install_desktop.py
+          $env:PYTHONPATH = "$pwd"
+          python tests/windows_desktop.py
   validate:
     runs-on: ubuntu-latest
     timeout-minutes: 12
