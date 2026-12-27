@@ -40,6 +40,20 @@ with tempfile.TemporaryDirectory() as temp:
     assert resumed["status"] == "completed" and len(resumed["turns"]) == 3
     report = client.get("/research/summary", headers=headers).json()
     assert report["turns"] == 3 and report["groups"][0]["completed"] == 1
+    assert report["recent"][0]["id"] == auth["session_id"]
+    assert "session_token" not in report["recent"][0]
+    assert client.get("/research/summary?status=started",headers=headers).json()["turns"] == 0
+    assert client.get("/research/summary?condition=bad",headers=headers).status_code == 400
+    assert client.get("/research/summary?version=demo",headers=headers).json()["turns"] == 3
+    assert client.get("/research/backup").status_code == 403
+    import sqlite3
+    snapshot = sqlite3.connect(":memory:")
+    backup = client.get("/research/backup?status=started",headers=headers)
+    assert backup.is_success and backup.content.startswith(b"SQLite format 3")
+    snapshot.deserialize(backup.content)
+    assert snapshot.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+    assert snapshot.execute("SELECT COUNT(*) FROM experiment_chat_turns").fetchone()[0] == 3
+    snapshot.close()
     for name,count in (("sessions",1),("turns",3)):
         r = client.get("/research/"+name, headers=headers)
         assert len(list(csv.DictReader(io.StringIO(r.text)))) == count

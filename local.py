@@ -119,17 +119,56 @@ def build(live, key, admin, data_dir=DATA):
         if not secrets.compare_digest(request.headers.get("authorization","").encode(),
                                       ("Bearer " + admin).encode()):
             return Response(status_code=403)
+        if kind == "backup":
+            # The SQLite backup API reads a consistent snapshot, even during writes.
+            snapshot = sqlite3.connect(":memory:")
+            try:
+                with database() as conn:
+                    conn.backup(snapshot)
+                if snapshot.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+                    return Response(status_code=500)
+                return Response(snapshot.serialize(), media_type="application/octet-stream",
+                    headers={"Content-Disposition": f'attachment; filename="{mode}-backup.sqlite3"'})
+            finally:
+                snapshot.close()
         with database() as conn:
+            conn.execute("BEGIN")
             sessions = conn.execute("""SELECT id, condition, status, created_at, completed_at,
-                survey_json, task_records_json, event_log_json FROM experiment_sessions
+                survey_json, task_records_json, event_log_json, experiment_version FROM experiment_sessions
                 ORDER BY created_at DESC""").fetchall()
             turns = conn.execute("""SELECT session_id, id, task_index, first_token_server_ms,
                 total_server_ms, created_at FROM experiment_chat_turns ORDER BY id""").fetchall()
+        groups = {c["condition"]: c for c in api.CONDITIONS}
+        selected_group = request.query_params.get("condition", "")
+        selected_status = request.query_params.get("status", "")
+        selected_version = request.query_params.get("version", "")
+        if (selected_group and selected_group not in groups) or selected_status not in ("", "started", "completed"):
+            return Response(status_code=400)
+        versions = sorted({r["experiment_version"] for r in sessions})
+        sessions = [r for r in sessions if
+                    (not selected_group or r["condition"] == selected_group) and
+                    (not selected_status or r["status"] == selected_status) and
+                    (not selected_version or r["experiment_version"] == selected_version)]
+        session_ids = {r["id"]: r for r in sessions}
+        turns = [t for t in turns if t["session_id"] in session_ids]
+        by_session = {r["id"]: [] for r in sessions}
+        for turn in turns:
+            by_session[turn["session_id"]].append(turn)
         if kind == "summary":
-            return dict(mode=mode, desktop=hasattr(app.state,"desktop_server"), groups=[dict(name=c["condition"],
-                started=sum(r["condition"]==c["condition"] for r in sessions),
-                completed=sum(r["condition"]==c["condition"] and r["status"]=="completed"
-                              for r in sessions)) for c in api.CONDITIONS], turns=len(turns))
+            summary = []
+            for name, c in groups.items():
+                rows = [r for r in sessions if r["condition"] == name]
+                times = [t["first_token_server_ms"] for r in rows for t in by_session[r["id"]]
+                         if t["first_token_server_ms"] is not None]
+                summary.append(dict(name=name, started=len(rows), completed=sum(r["status"]=="completed" for r in rows),
+                    turns=sum(len(by_session[r["id"]]) for r in rows),
+                    mean_ms=round(sum(times)/len(times)) if times else None,
+                    late_turns=sum(ms > c["delay_seconds"]*1000+500 for ms in times)))
+            return dict(mode=mode, desktop=hasattr(app.state, "desktop_server"),
+                groups=summary, turns=len(turns), versions=versions,
+                recent=[dict(id=r["id"], condition=r["condition"], status=r["status"],
+                    version=r["experiment_version"], created_at=r["created_at"],
+                    completed_at=r["completed_at"], turns=len(by_session[r["id"]])) for r in sessions[:100]])
         if kind == "excel":
             from openpyxl import Workbook
             from openpyxl.styles import Font, PatternFill
