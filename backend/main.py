@@ -118,6 +118,25 @@ async def start(request: Request):
         "delay_seconds": chosen["delay_seconds"],
     }
 
+@app.post("/resume")
+async def resume(request: Request):
+    body = await request.json()
+    if not isinstance(body, dict):
+        return error("请求格式有误。")
+    sid, token = body.get("session_id"), body.get("session_token")
+    with db() as conn:
+        session = session_for(conn, sid, token)
+        if not session:
+            return error("无法恢复此会话。", 403)
+        turns = conn.execute(
+            "SELECT task_index, user_prompt, assistant_response FROM experiment_chat_turns "
+            "WHERE session_id=%s ORDER BY id",
+            (sid,),
+        ).fetchall()
+    return {"status": session["status"], "task_type": session["task_type"],
+            "delay_seconds": session["delay_seconds"], "turns": [dict(row) for row in turns]}
+
+
 @app.post("/chat")
 async def chat(request: Request):
     request_started = time.monotonic()

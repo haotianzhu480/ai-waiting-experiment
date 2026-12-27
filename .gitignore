@@ -11,3 +11,6 @@ exports/
 .local-study/
 *.sqlite3*
 .runtime/
+
+.pages-build/
+.local-source-version.json

@@ -50,7 +50,14 @@ jobs:
           cp .env.example .env
           docker compose config -q
       - name: Test participant interactions
-        run: node tests/client.cjs
+        run: |
+          node scripts/study-content.cjs --check
+          node tests/client.cjs
+          node tests/recovery.cjs
+          node tests/demo.cjs
+          node scripts/build-pages.cjs "$RUNNER_TEMP/public-pages"
+          test ! -e "$RUNNER_TEMP/public-pages/admin.html"
+          test ! -e "$RUNNER_TEMP/public-pages/backend"
       - name: Test local SQLite pilot and exports
         run: |
           PYTHONPATH=. python tests/local_smoke.py

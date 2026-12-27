@@ -35,6 +35,9 @@ with tempfile.TemporaryDirectory() as temp:
     body = dict(**auth, survey={k:4 for k in api.SCALES},task_records=records)
     for _ in range(2):
         assert client.post("/complete",json=body).json()["ok"]
+    assert client.post("/resume",json=dict(session_id=auth["session_id"],session_token="bad")).status_code == 403
+    resumed=client.post("/resume",json=auth).json()
+    assert resumed["status"] == "completed" and len(resumed["turns"]) == 3
     report = client.get("/research/summary", headers=headers).json()
     assert report["turns"] == 3 and report["groups"][0]["completed"] == 1
     for name,count in (("sessions",1),("turns",3)):

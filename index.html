@@ -19,33 +19,34 @@ button{background:#096557;color:white;padding:11px 26px;border:0;border-radius:1
 .scale label{text-align:center;border:1px solid #dce6e1;padding:8px 0;border-radius:10px;position:relative;cursor:pointer;margin:0}.scale input{position:absolute;opacity:0}.scale label:has(:checked){background:#096557;color:white}.scale label:focus-within{outline:2px solid #dfa746}
 .track{height:5px;background:#e0ece6;border-radius:4px;margin:0 0 24px}.track i{display:block;background:#13846c;height:100%;border-radius:4px}
 @media(max-width:640px){header,main{padding:0 12px}header{height:66px;font-size:14px}.hero{padding:22px}.hero svg{opacity:.28}.hero p{max-width:none}.row{flex-direction:column;align-items:stretch}.scale{gap:4px}.card{border-radius:16px}.muted{font-size:13px}#chat{max-height:40vh}}
+
+button{min-height:44px}.secondary{background:#edf4ef;color:#165f52;padding:8px 16px}.secondary:hover{background:#d7e9df}
+.demo-link{color:#096557;font-weight:650}#unconfigured,#resume-box{margin-top:16px}
+#chat .msg{border-radius:16px 16px 16px 3px}#chat .user{border-radius:16px 16px 3px 16px}
+#chat:empty{display:none}.row textarea{min-width:0}.row button{align-self:stretch}.scale label{min-height:44px}
+#draft-status,#survey-draft-status{font-size:13px;min-height:20px;margin:10px 0}
+@media(max-width:640px){.card{padding:18px}.hero{padding:20px 16px}.hero svg{opacity:.18}#start,#finish,#submit{width:100%}.scale{gap:4px}.scale label{padding:8px 0}.hero p{max-width:none}}
 </style></head><body>
 <header><span><span class="mark">≈</span>人机交互研究室</span><span class="muted" id="mode">在线研究</span></header><main>
 <section id="intro" class="card">
 <div class="hero"><svg viewBox="0 0 280 220" aria-hidden="true" fill="none" stroke="#9cdbc1" stroke-width="1.4">
 <ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(0 160 110)" opacity=".55"/><ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(13 160 110)" opacity=".55"/><ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(26 160 110)" opacity=".55"/><ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(39 160 110)" opacity=".55"/><ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(52 160 110)" opacity=".55"/><ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(65 160 110)" opacity=".55"/><ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(78 160 110)" opacity=".55"/><ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(91 160 110)" opacity=".55"/><ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(104 160 110)" opacity=".55"/><ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(117 160 110)" opacity=".55"/><ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(130 160 110)" opacity=".55"/><ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(143 160 110)" opacity=".55"/><ellipse cx="160" cy="110" rx="102" ry="44" transform="rotate(156 160 110)" opacity=".55"/><circle cx="160" cy="110" r="12" fill="#ffd879" stroke="none"/><circle cx="248" cy="51" r="5" fill="white"/></svg>
 <small>交互实验　/　约 10–20 分钟</small><h1>生成式 AI 等待体验研究</h1><p>完成三个简短的对话任务，再分享你等待 AI 回复时的感受。</p></div>
-<div class="task"><b>参与前请阅读</b><p>本研究面向年满 18 周岁的参与者。请独立完成任务，过程中请勿刷新页面，以免丢失作答进度。</p></div>
-<p class="notice" id="privacy">系统记录实验分组、对话内容、操作时间、首段文字出现时页面是否可见、任务答案及问卷。对话会发送至研究者配置的 AI 服务商。请勿输入个人身份信息。你可随时关闭页面退出，已保存的对话不会自动删除。</p><label><input id="ageok" type="checkbox">我确认自己年满18周岁。</label><label><input id="consent" type="checkbox">我理解数据收集说明并自愿参加。</label><label id="access">研究参与码<input id="code" autocomplete="off"></label><p id="err" class="error"></p><button id="start">开始体验 →</button></section>
-<section id="study" class="card hidden"><div class="track"><i id="progress"></i></div><p id="cond" class="muted"></p><h2 id="heading"></h2><div id="task" class="task"></div><div id="chat"></div><label>发送给 AI 的消息</label><div class="row"><textarea id="prompt" maxlength="4000" rows="3"></textarea><button id="send">发送</button></div><p role="status" id="status" class="muted"></p><label>本任务最终答案</label><textarea id="answer" rows="4"></textarea><p><button id="finish" disabled>完成本任务</button></p></section>
-<section id="survey" class="card hidden"><h2>实验体验问卷</h2><p class="muted">请根据三次任务的整体体验作答。时长题从 1（很短）到 7（很长），快慢题从 1（很慢）到 7（很快），其余题从 1（非常不同意）到 7（非常同意）。</p><div id="qs"></div><label>等待期间主要做了什么？</label><textarea id="activities"></textarea><label>其他意见（选填）</label><textarea id="comment"></textarea><label>年龄（选填）</label><input id="age" type="number" min="18"><label>生成式 AI 使用频率</label><select id="freq"><option value="">请选择（选填）</option><option>每天多次</option><option>每天一次左右</option><option>每周数次</option><option>每周一次或更少</option></select><p id="serr" class="error"></p><button id="submit">提交问卷</button></section>
+<div class="task"><b>参与前请阅读</b><p>本研究面向年满 18 周岁的参与者。请独立完成任务，请尽量在同一浏览器标签页完成。</p></div>
+<p class="notice" id="privacy">系统记录实验分组、对话内容、操作时间、首段文字出现时页面是否可见、任务答案及问卷。对话会发送至研究者配置的 AI 服务商。请勿输入个人身份信息。你可随时退出，已保存的对话不会自动删除。本标签页会临时保存作答进度，提交后清除。</p><label><input id="ageok" type="checkbox">我确认自己年满18周岁。</label><label><input id="consent" type="checkbox">我理解数据收集说明并自愿参加。</label><label id="access">研究参与码<input id="code" autocomplete="off"></label><p id="err" role="alert" class="error"></p><button id="start">开始体验 →</button><div id="unconfigured" hidden class="task"><p>正式实验尚未连接研究服务。</p><a class="demo-link" href="./demo/">体验免费在线演示</a></div><div id="resume-box" hidden class="task"><p id="resume-info">检测到本标签页有未完成的作答。</p><button id="resume">继续上次任务</button> <button id="discard" class="secondary">清除本地进度</button><p id="resume-error" class="error" role="alert"></p></div></section>
+<section id="study" class="card hidden"><div class="bar"><small>对话任务</small><button id="exit-study" class="secondary">退出</button></div><p id="draft-status" class="muted" role="status"></p><div class="track"><i id="progress"></i></div><p id="cond" class="muted"></p><h2 id="heading"></h2><div id="task" class="task"></div><div id="chat" aria-label="对话记录"></div><label for="prompt">发送给 AI 的消息</label><div class="row"><textarea id="prompt" maxlength="4000" rows="3"></textarea><button id="send">发送</button></div><p role="status" id="status" class="muted"></p><label for="answer">本任务最终答案</label><textarea id="answer" rows="4"></textarea><p><button id="finish" disabled>完成本任务</button></p></section>
+<section id="survey" class="card hidden"><div class="bar"><small>最后一步</small><button id="exit-survey" class="secondary">退出</button></div><p id="survey-draft-status" class="muted" role="status"></p><h2>实验体验问卷</h2><p class="muted">请根据三次任务的整体体验作答。时长题从 1（很短）到 7（很长），快慢题从 1（很慢）到 7（很快），其余题从 1（非常不同意）到 7（非常同意）。</p><div id="qs"></div><label for="activities">等待期间主要做了什么？</label><textarea id="activities"></textarea><label for="comment">其他意见（选填）</label><textarea id="comment"></textarea><label for="age">年龄（选填）</label><input id="age" type="number" min="18"><label for="freq">生成式 AI 使用频率</label><select id="freq"><option value="">请选择（选填）</option><option>每天多次</option><option>每天一次左右</option><option>每周数次</option><option>每周一次或更少</option></select><p id="serr" role="alert" class="error"></p><button id="submit">提交问卷</button></section>
 <section id="done" class="card hidden"><h1>感谢参与！</h1><p>实验记录已提交。</p><p id="receipt" class="muted"></p></section></main>
 <script src="./config.js"></script>
 <script>
 const API_BASE=window.API_BASE||"";
-const VERSION="python-postgres-1.2"+(window.PILOT?"-"+window.PILOT:"");
-const tasks={
-creation:[
-["活动口号创作","为高校绿色生活周创作5条简短口号，并说明最有传播潜力的一条。"],
-["头脑风暴","为预算有限的小型社区书店提出6个吸引年轻人的低成本活动点子，并选出2个优先方案。"],
-["文章补全","续写一段关于搬到新城市、逐渐建立日常归属感的短文，补充约120—180字的结尾，语气平实温和。"]
-],
-advice:[
-["专注策略建议","为远程办公时容易被社交媒体、即时消息和家务打断的同事制定具体可执行的专注策略，并说明如何开始。"],
-["职业选择备忘录","帮一位同时获得内部晋升和外部新工作 offer 的朋友梳理决策因素。外部薪酬更高但通勤更长、团队文化未知；内部机会稳定但职责变化有限。"],
-["给朋友的回信","写一封真诚、支持但不盲目鼓励的回信，回应一位想辞职成为全职艺术家、但收入不稳定且担心家人反对的朋友。"]
-]};
-const s={id:null,token:null,type:null,delay:null,index:0,history:[],records:[],events:[]};
+const VERSION="python-postgres-1.3"+(window.PILOT?"-"+window.PILOT:"");
+// BEGIN GENERATED TASKS
+const tasks={"creation":[["活动口号创作","为高校绿色生活周创作5条简短口号，并说明最有传播潜力的一条。"],["头脑风暴","为预算有限的小型社区书店提出6个吸引年轻人的低成本活动点子，并选出2个优先方案。"],["文章补全","续写一段关于搬到新城市、逐渐建立日常归属感的短文，补充约120—180字的结尾，语气平实温和。"]],"advice":[["专注策略建议","为远程办公时容易被社交媒体、即时消息和家务打断的同事制定具体可执行的专注策略，并说明如何开始。"],["职业选择备忘录","帮一位同时获得内部晋升和外部新工作 offer 的朋友梳理决策因素。外部薪酬更高但通勤更长、团队文化未知；内部机会稳定但职责变化有限。"],["给朋友的回信","写一封真诚、支持但不盲目鼓励的回信，回应一位想辞职成为全职艺术家、但收入不稳定且担心家人反对的朋友。"]]};
+// END GENERATED TASKS
+const s={id:null,token:null,type:null,delay:null,index:0,history:[],records:[],events:[],turns:[]};
+let phase="intro",pending=null,busy=false;
+const DRAFT_KEY="aiwait-checkpoint:"+VERSION+":"+API_BASE;
 const $=id=>document.getElementById(id),now=()=>new Date().toISOString();
 if(window.PILOT){
   const live=window.PILOT==="deepseek";
@@ -53,20 +54,104 @@ if(window.PILOT){
   $("access").hidden=true;$("code").value="local";
   $("privacy").textContent="本机保存分组、对话、任务答案、操作计时、首段文字出现时页面是否可见及问卷。"+
     (live?"对话内容会发送至 DeepSeek 生成回复。":"回复为预设示例，不会向外部模型发送内容。")+
-    "请勿输入个人身份信息。你可随时关闭页面退出，已保存的对话不会自动删除。";
+    "请勿输入个人身份信息。你可随时退出，已保存的对话不会自动删除。本标签页会临时保存作答进度，提交后清除。";
 }
-function show(id){["intro","study","survey","done"].forEach(x=>$(x).classList.toggle("hidden",x!==id));window.scrollTo(0,0)}
+function show(id){phase=id;["intro","study","survey","done"].forEach(x=>$(x).classList.toggle("hidden",x!==id));window.scrollTo(0,0)}
+function getDraft(){
+ try{
+ const draft=JSON.parse(sessionStorage.getItem(DRAFT_KEY)||"null");
+ if(!draft || draft.version!==VERSION || Date.now()-draft.savedAt>12*60*60*1000 || !draft.session?.id || !draft.session?.token || !["study","survey"].includes(draft.phase))return null;
+ if(!tasks[draft.session.type] || ![0,1,2].includes(draft.session.index))return null;
+ return draft;
+ }catch{return null}
+}
+function clearDraft(){try{sessionStorage.removeItem(DRAFT_KEY)}catch{}}
+function surveyInput(){
+ const answers={};
+ for(const id of qids){const v=document.querySelector('input[name="'+id+'"]:checked');if(v)answers[id]=Number(v.value)}
+ for(const id of ["activities","comment","age","freq"])answers[id]=$(id).value;
+ return answers;
+}
+function saveDraft(){
+ if(!s.id || !["study","survey"].includes(phase))return;
+ const status=$(phase==="study"?"draft-status":"survey-draft-status");
+ try{
+ const draft={version:VERSION,savedAt:Date.now(),session:s,phase,pending,
+   prompt:$("prompt").value,answer:$("answer").value,survey:phase==="survey"?surveyInput():null};
+ sessionStorage.setItem(DRAFT_KEY,JSON.stringify(draft));
+ status.textContent="进度已暂存于本标签页。";
+ }catch{status.textContent="浏览器无法暂存进度，请保持当前页面开启。"}
+}
+function receipt(id){
+ clearDraft();$("receipt").textContent="参与编号："+id;show("done");
+}
+function knownTurns(stage){return s.records.reduce((n,r)=>n+r.chat_turns.length,0)+(stage==="study"?s.turns.length:0)}
+function offerResume(){
+ if(!API_BASE || API_BASE.startsWith("YOUR_")){
+   $("start").hidden=true;$("unconfigured").hidden=false;return;
+ }
+ if(getDraft()){$("resume-box").hidden=false;$("start").hidden=true}else clearDraft()
+}
+$("discard").onclick=()=>{
+ if(!window.confirm("清除本标签页的作答进度？已存入数据库的记录仍会保留。"))return;
+ clearDraft();location.reload();
+};
+$("resume").onclick=async()=>{
+ const draft=getDraft();if(!draft){location.reload();return}
+ $("resume").disabled=$("discard").disabled=true;
+ try{
+   const response=await post("resume",{session_id:draft.session.id,session_token:draft.session.token});
+   const info=await response.json();
+   if(info.status==="completed"){receipt(draft.session.id);return}
+   if(info.status!=="started"||info.task_type!==draft.session.type||info.delay_seconds!==draft.session.delay)throw Error("会话与暂存进度不一致，请联系研究者。");
+   Object.assign(s,draft.session);
+   pending=draft.pending;
+   const known=knownTurns(draft.phase);
+   if(pending && info.turns.length===known+1){
+     const row=info.turns.at(-1);
+     if(row.task_index===pending.task_index&&row.user_prompt===pending.prompt&&draft.phase==="study"){
+       s.history.push({role:"user",content:row.user_prompt},{role:"assistant",content:row.assistant_response});
+       s.turns.push({prompt:row.user_prompt,assistant_response:row.assistant_response,first_token_client_ms:null,sent_at:pending.sent_at});
+       draft.prompt="";
+       pending=null;
+       s.events.push({type:"turn_recovered",task_index:row.task_index,at:now()});
+     }
+   }
+   if(info.turns.length!==knownTurns(draft.phase))throw Error("服务器与页面的已保存轮次不同，请联系研究者。");
+   if(draft.phase==="study"){
+     render(true);$("prompt").value=draft.prompt;$("answer").value=draft.answer;
+     if(pending){
+       s.events.push({type:"turn_unconfirmed",task_index:pending.task_index,at:now()});
+       $("status").textContent="上次回复未确认保存，已保留消息。请确认后再手动发送，不会自动重发。";
+       pending=null;
+     }else $("status").textContent="已恢复对话与作答。";
+   }else{
+     buildSurvey();
+     for(const id of qids){const value=draft.survey?.[id];if(value){const input=document.querySelector('input[name="'+id+'"][value="'+value+'"]');if(input)input.checked=true}}
+     for(const id of ["activities","comment","age","freq"])$(id).value=draft.survey?.[id]||"";
+   }
+   s.events.push({type:"page_resumed",at:now()});saveDraft();
+ }catch(e){$("resume-error").textContent=e.message}
+ finally{$("resume").disabled=$("discard").disabled=false}
+};
+function leave(){
+ if(busy){$("status").textContent="请先等待当前请求结束，或者直接关闭网页。";return}
+ if(window.confirm("退出并清除本页面的暂存进度？已写入数据库的数据不会删除。")){clearDraft();location.reload()}
+}
+$("exit-study").onclick=$("exit-survey").onclick=leave;
 async function post(route,data){const r=await fetch(API_BASE.replace(/\/$/,"")+"/"+route,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});if(!r.ok){let j={};try{j=await r.json()}catch{}throw Error(j.error||"请求失败："+r.status)}return r}
-$("start").onclick=async()=>{if(!$("ageok").checked||!$("consent").checked){$("err").textContent="请确认年龄及知情同意。";return}if(!API_BASE || API_BASE.startsWith("YOUR_")){$("err").textContent="研究者尚未完成云端服务配置。";return}$("start").disabled=true;try{let r=await post("start",{consent:true,age_confirmed:true,access_code:$("code").value.trim(),experiment_version:VERSION}),d=await r.json();Object.assign(s,{id:d.session_id,token:d.session_token,type:d.task_type,delay:d.delay_seconds});render()}catch(e){$("err").textContent=e.message;$("start").disabled=false}};
-function render(){$("progress").style.width=(s.index+1)*100/3+"%";let t=tasks[s.type][s.index];$("cond").textContent="请根据下方任务与 AI 对话，再填写自己的最终答案。";$("heading").textContent="任务 "+(s.index+1)+" / 3："+t[0];$("task").textContent=t[1];$("chat").innerHTML="";$("prompt").value=t[1];$("answer").value="";s.history=[];s.turns=[];$("status").textContent="";$("finish").disabled=true;show("study")}
+$("start").onclick=async()=>{if(!$("ageok").checked||!$("consent").checked){$("err").textContent="请确认年龄及知情同意。";return}if(!API_BASE || API_BASE.startsWith("YOUR_")){$("err").textContent="研究者尚未完成云端服务配置。";return}$("start").disabled=true;try{let r=await post("start",{consent:true,age_confirmed:true,access_code:$("code").value.trim(),experiment_version:VERSION}),d=await r.json();Object.assign(s,{id:d.session_id,token:d.session_token,type:d.task_type,delay:d.delay_seconds});render();saveDraft()}catch(e){$("err").textContent=e.message;$("start").disabled=false}};
+function render(restoring=false){$("progress").style.width=(s.index+1)*100/3+"%";let t=tasks[s.type][s.index];$("cond").textContent="请根据下方任务与 AI 对话，再填写自己的最终答案。";$("heading").textContent="任务 "+(s.index+1)+" / 3："+t[0];$("task").textContent=t[1];$("chat").innerHTML="";$("prompt").value=t[1];$("answer").value="";if(!restoring){s.history=[];s.turns=[]}else{for(const entry of s.history)add(entry.role,entry.content)}$("status").textContent="";$("finish").disabled=!s.turns.length;show("study")}
 function add(role,txt){let d=document.createElement("div");d.className="msg "+(role==="user"?"user":"");d.textContent=(role==="user"?"你：":"AI：")+txt;$("chat").append(d);return d}
 $("send").onclick=async()=>{
   const prompt=$("prompt").value.trim(), task_index=s.index+1;
-  if(!prompt) return;
+  if(busy||!prompt) return;
+  busy=true;
   $("send").disabled=$("finish").disabled=$("prompt").disabled=true;
   $("status").textContent="正在等待 AI 回复…";
   add("user",prompt);
   const out=add("assistant","正在等待回复…"), sent_at=now(), t0=performance.now();
+  pending={prompt,task_index,sent_at};saveDraft();
   let first=null, confirmed=false, full="", buf="";
   try{
     const response=await post("chat",{
@@ -102,19 +187,25 @@ $("send").onclick=async()=>{
     if(!confirmed || !full.trim() || buf.trim()) throw Error("未收到完整保存确认，请重试。");
     s.history.push({role:"user",content:prompt},{role:"assistant",content:full});
     s.turns.push({prompt,assistant_response:full,first_token_client_ms:first,sent_at});
-    $("prompt").value="";
+    pending=null;$("prompt").value="";
     $("status").textContent="回复已保存，可以继续追问或填写最终答案。";
   }catch(e){
     out.textContent="本轮未确认保存。";
     s.events.push({type:"turn_unconfirmed",task_index,at:now()});
-    $("status").textContent="请求失败："+e.message;
+    $("status").textContent="请求失败："+e.message+"。若服务端已保存，本次重试可能增加一轮；刷新后可尝试恢复已保存回复。";
   }finally{
+    busy=false;
     $("send").disabled=$("prompt").disabled=false;
-    $("finish").disabled=!s.turns.length;
+    $("finish").disabled=!s.turns.length;saveDraft();
   }
 };
-$("finish").onclick=()=>{let a=$("answer").value.trim();if(!a){$("status").textContent="请填写最终答案。";return}s.records.push({task_index:s.index+1,task_title:tasks[s.type][s.index][0],final_answer:a,chat_turns:s.turns});s.events.push({type:"task_completed",task_index:s.index+1,at:now()});if(s.index<2){s.index++;render()}else buildSurvey()};
+$("finish").onclick=()=>{if(busy||!s.turns.length)return;let a=$("answer").value.trim();if(!a){$("status").textContent="请填写最终答案。";return}pending=null;s.records.push({task_index:s.index+1,task_title:tasks[s.type][s.index][0],final_answer:a,chat_turns:s.turns});s.events.push({type:"task_completed",task_index:s.index+1,at:now()});if(s.index<2){s.index++;render()}else buildSurvey();saveDraft()};
+// BEGIN GENERATED SCALES
 const qids=["perceived_wait","time_passed","uncertainty","boredom","anxiety","annoyance","pleasantness","thoughtful","useful","satisfaction"],qlabs=["整体而言，你觉得刚才 AI 回复时的等待有多长？","等待时，你觉得时间过得有多快？","等待过程中，我不确定 AI 何时会开始回复。","等待过程中，我感到无聊。","等待过程中，我感到焦虑或着急。","等待过程中，我感到烦躁。","整体而言，这段等待体验是愉悦的。","我认为 AI 的延迟意味着它正在更认真地思考。","我认为 AI 给出的回复是有用的。","我对这次 AI 交互总体感到满意。"];
-function buildSurvey(){$("qs").innerHTML="";qids.forEach((id,i)=>{let d=document.createElement("div");d.innerHTML="<p>"+qlabs[i]+"</p>";let row=document.createElement("div");row.className="scale";for(let n=1;n<=7;n++){let l=document.createElement("label");l.innerHTML='<input type="radio" name="'+id+'" value="'+n+'">'+n;row.append(l)}d.append(row);const ends=document.createElement("small");ends.className="bar";ends.innerHTML=i===0?"<span>很短</span><span>很长</span>":i===1?"<span>很慢</span><span>很快</span>":"<span>非常不同意</span><span>非常同意</span>";d.append(ends);$("qs").append(d)});show("survey")}
-$("submit").onclick=async()=>{let survey={};for(let id of qids){let v=document.querySelector('input[name="'+id+'"]:checked');if(!v){$("serr").textContent="请完成所有1–7分量表题。";document.querySelector('input[name="'+id+'"]').focus();return}survey[id]=Number(v.value)}if($("age").value && !$("age").checkValidity()){$("age").reportValidity();return}survey.activities=$("activities").value;survey.comment=$("comment").value;survey.age=$("age").value?Number($("age").value):null;survey.ai_frequency=$("freq").value;$("submit").disabled=true;try{const response=await post("complete",{session_id:s.id,session_token:s.token,survey,task_records:s.records,event_log:s.events,completed_at:now()});const receipt=await response.json();if(!receipt.ok||receipt.session_id!==s.id)throw Error("未收到保存确认，请重试");$("receipt").textContent="参与编号："+s.id;show("done")}catch(e){$("submit").disabled=false;$("serr").textContent="提交失败："+e.message}};
+// END GENERATED SCALES
+function buildSurvey(){$("qs").innerHTML="";qids.forEach((id,i)=>{let d=document.createElement("div");d.innerHTML="<p>"+qlabs[i]+"</p>";let row=document.createElement("div");row.className="scale";for(let n=1;n<=7;n++){let l=document.createElement("label");l.innerHTML='<input aria-label="'+qlabs[i]+'，'+n+' 分" type="radio" name="'+id+'" value="'+n+'">'+n;row.append(l)}d.append(row);const ends=document.createElement("small");ends.className="bar";ends.innerHTML=i===0?"<span>很短</span><span>很长</span>":i===1?"<span>很慢</span><span>很快</span>":"<span>非常不同意</span><span>非常同意</span>";d.append(ends);$("qs").append(d)});show("survey")}
+$("submit").onclick=async()=>{let survey={};for(let id of qids){let v=document.querySelector('input[name="'+id+'"]:checked');if(!v){$("serr").textContent="请完成所有1–7分量表题。";document.querySelector('input[name="'+id+'"]').focus();return}survey[id]=Number(v.value)}if($("age").value && !$("age").checkValidity()){$("age").reportValidity();return}survey.activities=$("activities").value;survey.comment=$("comment").value;survey.age=$("age").value?Number($("age").value):null;survey.ai_frequency=$("freq").value;busy=true;$("submit").disabled=true;saveDraft();try{const response=await post("complete",{session_id:s.id,session_token:s.token,survey,task_records:s.records,event_log:s.events,completed_at:now()});const acknowledgment=await response.json();if(!acknowledgment.ok||acknowledgment.session_id!==s.id)throw Error("未收到保存确认，请重试");receipt(s.id)}catch(e){$("submit").disabled=false;$("serr").textContent="提交失败："+e.message}finally{busy=false}};
+for(const id of ["prompt","answer","survey"])$(id).oninput=saveDraft;
+$("survey").onchange=saveDraft;
+offerResume();
 </script></body></html>
