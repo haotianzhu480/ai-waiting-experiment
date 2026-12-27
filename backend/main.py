@@ -72,6 +72,7 @@ def expire_requests(conn):
     cutoff = (datetime.now(timezone.utc) - timedelta(seconds=LEASE_SECONDS)).isoformat()
     conn.execute("UPDATE experiment_chat_requests SET status='expired', finished_at=%s "
                  "WHERE status='running' AND created_at < %s", (utcnow(), cutoff))
+    conn.execute("UPDATE conversation_requests SET status='expired',finished_at=%s WHERE status='running' AND created_at < %s",(utcnow(),cutoff))
 
 
 def usage(conn):
@@ -83,13 +84,16 @@ def usage(conn):
     active = conn.execute("SELECT count(*) n FROM experiment_chat_requests WHERE status='running' AND created_at >= %s", (cutoff,)).fetchone()["n"]
     failed = conn.execute("SELECT count(*) n FROM experiment_chat_requests WHERE created_at >= %s AND "
                           "(status IN ('failed','expired') OR (status='running' AND created_at < %s))", (today,cutoff)).fetchone()["n"]
-    return dict(attempts=attempts+legacy, daily_limit=DAILY_LIMIT, active=active,
-                concurrent_limit=CONCURRENT_LIMIT, failed=failed, session_limit=SESSION_LIMIT,
+    conversation_attempts = conn.execute("SELECT count(*) n FROM conversation_requests WHERE created_at >= %s",(today,)).fetchone()["n"]
+    conversation_active = conn.execute("SELECT count(*) n FROM conversation_requests WHERE status='running' AND created_at >= %s",(cutoff,)).fetchone()["n"]
+    conversation_failed = conn.execute("SELECT count(*) n FROM conversation_requests WHERE created_at >= %s AND (status IN ('failed','expired') OR (status='running' AND created_at < %s))",(today,cutoff)).fetchone()["n"]
+    return dict(attempts=attempts+legacy+conversation_attempts, daily_limit=DAILY_LIMIT, active=active+conversation_active,
+                concurrent_limit=CONCURRENT_LIMIT, failed=failed+conversation_failed, session_limit=SESSION_LIMIT,
                 day="UTC")
 
 
 def ensure_request_schema():
-    schema = Path(__file__).with_name("request_schema.sql").read_text(encoding="utf-8")
+    schema = "\n".join(Path(__file__).with_name(name).read_text(encoding="utf-8-sig") for name in ("request_schema.sql","conversation_schema.sql"))
     with db() as conn:
         conn.execute(LOCK_SQL)
         for statement in schema.split(";"):
@@ -147,6 +151,7 @@ def health():
             conn.execute("SELECT id, survey_json, event_log_json FROM experiment_sessions LIMIT 0")
             conn.execute("SELECT id, first_token_server_ms FROM experiment_chat_turns LIMIT 0")
             conn.execute("SELECT request_id, status FROM experiment_chat_requests LIMIT 0")
+            conn.execute("SELECT request_id,status FROM conversation_requests LIMIT 0")
         if not all((STUDY_ACCESS_CODE, LLM_API_KEY.strip(), LLM_MODEL.strip(), ALLOWED_ORIGINS)):
             return error("服务配置未完成。", 503)
         return {"ok": True, "service": "ai-waiting-experiment"}
@@ -475,3 +480,9 @@ if __package__:
 else:
     import pilot_v2
 pilot_v2.install(sys.modules[__name__])
+
+if __package__:
+    from . import conversation
+else:
+    import conversation
+conversation.install(sys.modules[__name__])
