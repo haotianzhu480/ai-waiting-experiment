@@ -40,13 +40,34 @@ button{min-height:44px}.secondary{background:#edf4ef;color:#165f52;padding:8px 1
 <script src="./config.js"></script>
 <script>
 const API_BASE=window.API_BASE||"";
-const VERSION="python-postgres-1.3"+(window.PILOT?"-"+window.PILOT:"");
+const VERSION="python-postgres-1.4"+(window.PILOT?"-"+window.PILOT:"");
 // BEGIN GENERATED TASKS
 const tasks={"creation":[["活动口号创作","为高校绿色生活周创作5条简短口号，并说明最有传播潜力的一条。"],["头脑风暴","为预算有限的小型社区书店提出6个吸引年轻人的低成本活动点子，并选出2个优先方案。"],["文章补全","续写一段关于搬到新城市、逐渐建立日常归属感的短文，补充约120—180字的结尾，语气平实温和。"]],"advice":[["专注策略建议","为远程办公时容易被社交媒体、即时消息和家务打断的同事制定具体可执行的专注策略，并说明如何开始。"],["职业选择备忘录","帮一位同时获得内部晋升和外部新工作 offer 的朋友梳理决策因素。外部薪酬更高但通勤更长、团队文化未知；内部机会稳定但职责变化有限。"],["给朋友的回信","写一封真诚、支持但不盲目鼓励的回信，回应一位想辞职成为全职艺术家、但收入不稳定且担心家人反对的朋友。"]]};
 // END GENERATED TASKS
 const s={id:null,token:null,type:null,delay:null,index:0,history:[],records:[],events:[],turns:[]};
-let phase="intro",pending=null,busy=false;
+let phase="intro",pending=null,busy=false,startID=null,showedFirst=false;
 const DRAFT_KEY="aiwait-checkpoint:"+VERSION+":"+API_BASE;
+const START_KEY="aiwait-start:"+VERSION+":"+API_BASE;
+function newId(){
+ if(globalThis.crypto?.randomUUID)return globalThis.crypto.randomUUID();
+ const bytes=new Uint8Array(16);globalThis.crypto.getRandomValues(bytes);
+ bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
+ const h=Array.from(bytes,x=>x.toString(16).padStart(2,"0")).join("");
+ return h.slice(0,8)+"-"+h.slice(8,12)+"-"+h.slice(12,16)+"-"+h.slice(16,20)+"-"+h.slice(20);
+}
+function getStartID(){
+ if(startID)return startID;
+ try{const d=JSON.parse(sessionStorage.getItem(START_KEY)||"null");
+ if(d?.id && Date.now()-d.at<12*60*60*1000){startID=d.id;return startID}}catch{}
+ startID=newId();try{sessionStorage.setItem(START_KEY,JSON.stringify({id:startID,at:Date.now()}))}catch{}
+ return startID
+}
+function clearStartID(){startID=null;try{sessionStorage.removeItem(START_KEY)}catch{}}
+function setChatButtons(){
+ $("send").disabled=busy;$("prompt").disabled=busy||!!pending;
+ $("finish").disabled=busy||!!pending||!s.turns.length;
+ $("send").textContent=pending?"查回回复":"发送";
+}
 const $=id=>document.getElementById(id),now=()=>new Date().toISOString();
 if(window.PILOT){
   const live=window.PILOT==="deepseek";
@@ -65,7 +86,7 @@ function getDraft(){
  return draft;
  }catch{return null}
 }
-function clearDraft(){try{sessionStorage.removeItem(DRAFT_KEY)}catch{}}
+function clearDraft(){try{sessionStorage.removeItem(DRAFT_KEY)}catch{}clearStartID()}
 function surveyInput(){
  const answers={};
  for(const id of qids){const v=document.querySelector('input[name="'+id+'"]:checked');if(v)answers[id]=Number(v.value)}
@@ -90,7 +111,7 @@ function offerResume(){
  if(!API_BASE || API_BASE.startsWith("YOUR_")){
    $("start").hidden=true;$("unconfigured").hidden=false;return;
  }
- if(getDraft()){$("resume-box").hidden=false;$("start").hidden=true}else clearDraft()
+ if(getDraft()){$("resume-box").hidden=false;$("start").hidden=true}else {try{sessionStorage.removeItem(DRAFT_KEY)}catch{}}
 }
 $("discard").onclick=()=>{
  if(!window.confirm("清除本标签页的作答进度？已存入数据库的记录仍会保留。"))return;
@@ -109,9 +130,9 @@ $("resume").onclick=async()=>{
    const known=knownTurns(draft.phase);
    if(pending && info.turns.length===known+1){
      const row=info.turns.at(-1);
-     if(row.task_index===pending.task_index&&row.user_prompt===pending.prompt&&draft.phase==="study"){
+     if((!pending.request_id||!row.request_id||row.request_id===pending.request_id)&&row.task_index===pending.task_index&&row.user_prompt===pending.prompt&&draft.phase==="study"){
        s.history.push({role:"user",content:row.user_prompt},{role:"assistant",content:row.assistant_response});
-       s.turns.push({prompt:row.user_prompt,assistant_response:row.assistant_response,first_token_client_ms:null,sent_at:pending.sent_at});
+       s.turns.push({prompt:row.user_prompt,assistant_response:row.assistant_response,first_token_client_ms:null,sent_at:pending.sent_at,request_id:row.request_id||pending.request_id});
        draft.prompt="";
        pending=null;
        s.events.push({type:"turn_recovered",task_index:row.task_index,at:now()});
@@ -122,8 +143,9 @@ $("resume").onclick=async()=>{
      render(true);$("prompt").value=draft.prompt;$("answer").value=draft.answer;
      if(pending){
        s.events.push({type:"turn_unconfirmed",task_index:pending.task_index,at:now()});
-       $("status").textContent="上次回复未确认保存，已保留消息。请确认后再手动发送，不会自动重发。";
-       pending=null;
+       $("status").textContent="上次回复未确认保存。点击「查回回复」检查原请求，不会自动发送新请求。";
+       $("prompt").value=pending.prompt;
+       setChatButtons();
      }else $("status").textContent="已恢复对话与作答。";
    }else{
      buildSurvey();
@@ -139,23 +161,27 @@ function leave(){
  if(window.confirm("退出并清除本页面的暂存进度？已写入数据库的数据不会删除。")){clearDraft();location.reload()}
 }
 $("exit-study").onclick=$("exit-survey").onclick=leave;
-async function post(route,data){const r=await fetch(API_BASE.replace(/\/$/,"")+"/"+route,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});if(!r.ok){let j={};try{j=await r.json()}catch{}throw Error(j.error||"请求失败："+r.status)}return r}
-$("start").onclick=async()=>{if(!$("ageok").checked||!$("consent").checked){$("err").textContent="请确认年龄及知情同意。";return}if(!API_BASE || API_BASE.startsWith("YOUR_")){$("err").textContent="研究者尚未完成云端服务配置。";return}$("start").disabled=true;try{let r=await post("start",{consent:true,age_confirmed:true,access_code:$("code").value.trim(),experiment_version:VERSION}),d=await r.json();Object.assign(s,{id:d.session_id,token:d.session_token,type:d.task_type,delay:d.delay_seconds});render();saveDraft()}catch(e){$("err").textContent=e.message;$("start").disabled=false}};
-function render(restoring=false){$("progress").style.width=(s.index+1)*100/3+"%";let t=tasks[s.type][s.index];$("cond").textContent="请根据下方任务与 AI 对话，再填写自己的最终答案。";$("heading").textContent="任务 "+(s.index+1)+" / 3："+t[0];$("task").textContent=t[1];$("chat").innerHTML="";$("prompt").value=t[1];$("answer").value="";if(!restoring){s.history=[];s.turns=[]}else{for(const entry of s.history)add(entry.role,entry.content)}$("status").textContent="";$("finish").disabled=!s.turns.length;show("study")}
+async function post(route,data){const r=await fetch(API_BASE.replace(/\/$/,"")+"/"+route,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});if(!r.ok){let j={};try{j=await r.json()}catch{}throw Object.assign(Error(j.error||"请求失败："+r.status),{code:j.code})}return r}
+$("start").onclick=async()=>{if(!$("ageok").checked||!$("consent").checked){$("err").textContent="请确认年龄及知情同意。";return}if(!API_BASE || API_BASE.startsWith("YOUR_")){$("err").textContent="研究者尚未完成云端服务配置。";return}$("start").disabled=true;try{let r=await post("start",{consent:true,age_confirmed:true,access_code:$("code").value.trim(),experiment_version:VERSION,start_id:getStartID()}),d=await r.json();Object.assign(s,{id:d.session_id,token:d.session_token,type:d.task_type,delay:d.delay_seconds});render();saveDraft();clearStartID()}catch(e){$("err").textContent=e.message;$("start").disabled=false}};
+function render(restoring=false){$("progress").style.width=(s.index+1)*100/3+"%";let t=tasks[s.type][s.index];$("cond").textContent="请根据下方任务与 AI 对话，再填写自己的最终答案。";$("heading").textContent="任务 "+(s.index+1)+" / 3："+t[0];$("task").textContent=t[1];$("chat").innerHTML="";$("prompt").value=t[1];$("answer").value="";if(!restoring){s.history=[];s.turns=[]}else{for(const entry of s.history)add(entry.role,entry.content)}$("status").textContent="";setChatButtons();show("study")}
 function add(role,txt){let d=document.createElement("div");d.className="msg "+(role==="user"?"user":"");d.textContent=(role==="user"?"你：":"AI：")+txt;$("chat").append(d);return d}
 $("send").onclick=async()=>{
-  const prompt=$("prompt").value.trim(), task_index=s.index+1;
+  const prompt=pending?.prompt||$("prompt").value.trim(), task_index=s.index+1;
   if(busy||!prompt) return;
-  busy=true;
-  $("send").disabled=$("finish").disabled=$("prompt").disabled=true;
-  $("status").textContent="正在等待 AI 回复…";
+  const retry=!!pending;
+  if(!pending)pending={request_id:newId(),prompt,task_index,sent_at:now(),observed:false};
+  if(!pending.request_id){$("status").textContent="上一版消息没有唯一编号，请退出后联系研究者。";return}
+  busy=true;setChatButtons();
+  $("status").textContent=retry?"正在查回原请求…":"正在等待 AI 回复…";
+  // Restore only previously confirmed messages before retrying the outstanding request.
+  if(retry){$("chat").innerHTML="";for(const entry of s.history)add(entry.role,entry.content)}
   add("user",prompt);
-  const out=add("assistant","正在等待回复…"), sent_at=now(), t0=performance.now();
-  pending={prompt,task_index,sent_at};saveDraft();
-  let first=null, confirmed=false, full="", buf="";
+  const out=add("assistant","正在等待回复…"), sent_at=pending.sent_at, t0=performance.now();
+  saveDraft();
+  let first=null, confirmed=false, recovered=false, full="", buf="";
   try{
     const response=await post("chat",{
-      session_id:s.id, session_token:s.token, task_index, prompt, history:s.history.slice(-12)
+      session_id:s.id, session_token:s.token, task_index, prompt, request_id:pending.request_id, history:s.history.slice(-12)
     });
     const reader=response.body.getReader(), dec=new TextDecoder();
     let server_ms=null;
@@ -169,15 +195,18 @@ $("send").onclick=async()=>{
         if(!line.trim()) continue;
         const e=JSON.parse(line);
         if(e.type==="error") throw Error(e.message);
+        if(e.type==="recovered"){recovered=true;server_ms=e.server_ms}
         if(e.type==="first_token") server_ms=e.server_ms;
         if(e.type==="delta" && e.delta){
           full+=e.delta;
           out.textContent="AI："+full;
           $("chat").scrollTop=$("chat").scrollHeight;
-          if(first===null){
+          if(first===null&&!recovered){
             first=Math.round(performance.now()-t0);
-            s.events.push({type:"first_text_dom",task_index,client_ms:first,server_ms,
-              hidden:document.hidden,at:now()});
+            if(!retry){
+              s.events.push({type:"first_text_dom",task_index,client_ms:first,server_ms,
+                hidden:document.hidden,at:now()});pending.observed=true;saveDraft();
+            }
             $("status").textContent="正在生成回复…";
           }
         }
@@ -186,20 +215,22 @@ $("send").onclick=async()=>{
     }
     if(!confirmed || !full.trim() || buf.trim()) throw Error("未收到完整保存确认，请重试。");
     s.history.push({role:"user",content:prompt},{role:"assistant",content:full});
-    s.turns.push({prompt,assistant_response:full,first_token_client_ms:first,sent_at});
+    s.turns.push({prompt,assistant_response:full,first_token_client_ms:retry||recovered?null:first,sent_at,request_id:pending.request_id});
+    if(retry||recovered)s.events.push({type:"turn_recovered",task_index,at:now()});
     pending=null;$("prompt").value="";
     $("status").textContent="回复已保存，可以继续追问或填写最终答案。";
   }catch(e){
     out.textContent="本轮未确认保存。";
     s.events.push({type:"turn_unconfirmed",task_index,at:now()});
-    $("status").textContent="请求失败："+e.message+"。若服务端已保存，本次重试可能增加一轮；刷新后可尝试恢复已保存回复。";
+    if(["attempt_failed","session_limit","daily_limit","busy","invalid"].includes(e.code)){
+      pending=null;$("status").textContent=e.message+" 如需继续，请手动发送消息。";
+    }else $("status").textContent="请求尚未确认："+e.message+"。请点击「查回回复」，不会自动开启新一轮。";
   }finally{
     busy=false;
-    $("send").disabled=$("prompt").disabled=false;
-    $("finish").disabled=!s.turns.length;saveDraft();
+    setChatButtons();saveDraft();
   }
 };
-$("finish").onclick=()=>{if(busy||!s.turns.length)return;let a=$("answer").value.trim();if(!a){$("status").textContent="请填写最终答案。";return}pending=null;s.records.push({task_index:s.index+1,task_title:tasks[s.type][s.index][0],final_answer:a,chat_turns:s.turns});s.events.push({type:"task_completed",task_index:s.index+1,at:now()});if(s.index<2){s.index++;render()}else buildSurvey();saveDraft()};
+$("finish").onclick=()=>{if(busy||pending||!s.turns.length)return;let a=$("answer").value.trim();if(!a){$("status").textContent="请填写最终答案。";return}pending=null;s.records.push({task_index:s.index+1,task_title:tasks[s.type][s.index][0],final_answer:a,chat_turns:s.turns});s.events.push({type:"task_completed",task_index:s.index+1,at:now()});if(s.index<2){s.index++;render()}else buildSurvey();saveDraft()};
 // BEGIN GENERATED SCALES
 const qids=["perceived_wait","time_passed","uncertainty","boredom","anxiety","annoyance","pleasantness","thoughtful","useful","satisfaction"],qlabs=["整体而言，你觉得刚才 AI 回复时的等待有多长？","等待时，你觉得时间过得有多快？","等待过程中，我不确定 AI 何时会开始回复。","等待过程中，我感到无聊。","等待过程中，我感到焦虑或着急。","等待过程中，我感到烦躁。","整体而言，这段等待体验是愉悦的。","我认为 AI 的延迟意味着它正在更认真地思考。","我认为 AI 给出的回复是有用的。","我对这次 AI 交互总体感到满意。"];
 // END GENERATED SCALES

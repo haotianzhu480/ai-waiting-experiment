@@ -30,8 +30,8 @@ table{width:100%;border-collapse:collapse;margin:8px 0;white-space:nowrap}td,th{
 <div class="metrics"><div class="metric"><small>已开始</small><b id="started">–</b></div><div class="metric"><small>已完成</small><b id="completed">–</b></div><div class="metric"><small>未完成</small><b id="incomplete">–</b></div><div class="metric"><small>已保存对话</small><b id="turncount">–</b></div></div>
 <div class="panel"><h2>各组完成与延迟</h2><div class="scroll"><table><thead><tr><th>实验条件</th><th>已开始</th><th>已完成</th><th>完成率</th><th>首段平均毫秒</th><th>超目标 500ms 的轮次</th></tr></thead><tbody id="group-rows"></tbody></table></div>
 <small>末列只用于定位延迟偏差，为技术观察阈值。不能据此判断样本无效。完成率以当前筛选范围内开始记录为分母。</small></div>
-<div class="panel"><h2>最近会话</h2><div class="scroll"><table><thead><tr><th>会话编号</th><th>版本</th><th>条件</th><th>状态</th><th>保存轮次</th><th>开始时间</th></tr></thead><tbody id="recent"></tbody></table></div><small>最多显示最近 100 条记录，不展示对话原文。未完成不等于当前仍在线。</small></div>
-<div class="panel"><h2>数据下载与备份</h2><div class="actions"><button onclick="download('excel')">导出 Excel</button><button class="secondary" onclick="download('sessions')">会话 CSV</button><button class="secondary" onclick="download('turns')">计时 CSV</button><button class="secondary" onclick="download('backup')">下载完整数据库备份</button></div>
+<div class="panel"><h2>调用额度与数据质量</h2><p id="calls"></p><p id="quality"></p><small>额度按 UTC 日期统计，包含失败尝试与旧版已保存轮次，不受筛选影响。尝试次数不等于金额。质量检查仅提示复核，不自动排除样本；未完成会话的客户端事件可能尚未提交。</small></div><div class="panel"><h2>最近会话</h2><div class="scroll"><table><thead><tr><th>会话编号</th><th>版本</th><th>条件</th><th>状态</th><th>保存轮次</th><th>开始时间</th></tr></thead><tbody id="recent"></tbody></table></div><small>最多显示最近 100 条记录，不展示对话原文。未完成不等于当前仍在线。</small></div>
+<div class="panel"><h2>数据下载与备份</h2><div class="actions"><button onclick="download('excel')">导出 Excel</button><button class="secondary" onclick="download('sessions')">会话 CSV</button><button class="secondary" onclick="download('turns')">计时 CSV</button><button class="secondary" onclick="download('quality')">质量检查 CSV</button><button class="secondary" onclick="download('backup')">下载完整数据库备份</button></div>
 <p>Excel 和 CSV 省略会话令牌、对话原文及开放题原文。完整备份包含当前模式全部原始数据，不受筛选限制，不含 API 密钥，文件未加密。应保存到安全位置，勿上传公开仓库或直接分享。</p></div>
 <details hidden id="controls"><summary>模式与本机设置</summary>
 <p>切换前请先完成当前实验。设置后服务将停止，下次双击图标会使用新模式。真实对话会传给 DeepSeek 并按用量收费。</p>
@@ -74,6 +74,9 @@ async function refresh(){
  $("stats").textContent=(mode==="demo"?"模拟演示":"DeepSeek")+" 数据库";
  $("started").textContent=sum("started");$("completed").textContent=sum("completed");
  $("incomplete").textContent=sum("started")-sum("completed");$("turncount").textContent=d.turns;
+ const c=d.calls,q=d.quality;
+ $("calls").textContent="今日尝试 "+c.attempts+" / "+c.daily_limit+" · 未保存 "+c.failed+" · 当前处理中 "+c.active+" / "+c.concurrent_limit+" · 每会话上限 "+c.session_limit;
+ $("quality").textContent="筛选范围内的会话：延迟偏差 "+q.late+" · 首段隐藏 "+q.hidden+" · 未确认 "+q.unconfirmed+" · 已恢复 "+q.recovered+" · 完成但任务缺失 "+q.incomplete_tasks;
  $("stamp").textContent="最近更新 "+new Date().toLocaleTimeString()+" · 登录期间每 30 秒刷新";
  const groups=$("group-rows");groups.replaceChildren();
  for(const g of d.groups)row(groups,[label(g.name),g.started,g.completed,g.started?Math.round(100*g.completed/g.started)+"%":"—",g.mean_ms??"—",g.late_turns]);

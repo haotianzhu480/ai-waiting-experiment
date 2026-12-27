@@ -1,10 +1,12 @@
+import asyncio
+import hashlib
 import json
 import os
 import random
 import time
 import uuid
-from datetime import datetime, timezone
-from typing import Any
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import httpx
 import psycopg
@@ -45,12 +47,86 @@ def utcnow() -> str:
 
 provider_transport = None
 
+# Charge each admission to the attempt limit, including failed calls.
+def setting(name, default):
+    value = int(os.getenv(name, str(default)))
+    if value < 1:
+        raise ValueError(name + " must be positive")
+    return value
+
+
+SESSION_LIMIT = setting("MAX_CHAT_ATTEMPTS_PER_SESSION", 30)
+DAILY_LIMIT = setting("MAX_CHAT_ATTEMPTS_PER_DAY", 1800)
+CONCURRENT_LIMIT = setting("MAX_CONCURRENT_CHATS", 12)
+START_LIMIT = setting("MAX_SESSIONS_PER_DAY", 600)
+STREAM_DEADLINE_SECONDS = 240
+LEASE_SECONDS = 300
+LOCK_SQL = "SELECT pg_advisory_xact_lock(72419026)"
+
+
+def day_start():
+    return datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
+
+
+def expire_requests(conn):
+    cutoff = (datetime.now(timezone.utc) - timedelta(seconds=LEASE_SECONDS)).isoformat()
+    conn.execute("UPDATE experiment_chat_requests SET status='expired', finished_at=%s "
+                 "WHERE status='running' AND created_at < %s", (utcnow(), cutoff))
+
+
+def usage(conn):
+    today = day_start()
+    cutoff = (datetime.now(timezone.utc) - timedelta(seconds=LEASE_SECONDS)).isoformat()
+    attempts = conn.execute("SELECT count(*) n FROM experiment_chat_requests WHERE created_at >= %s", (today,)).fetchone()["n"]
+    legacy = conn.execute("SELECT count(*) n FROM experiment_chat_turns t WHERE created_at >= %s AND "
+                          "NOT EXISTS (SELECT 1 FROM experiment_chat_requests r WHERE r.turn_id=t.id)", (today,)).fetchone()["n"]
+    active = conn.execute("SELECT count(*) n FROM experiment_chat_requests WHERE status='running' AND created_at >= %s", (cutoff,)).fetchone()["n"]
+    failed = conn.execute("SELECT count(*) n FROM experiment_chat_requests WHERE created_at >= %s AND "
+                          "(status IN ('failed','expired') OR (status='running' AND created_at < %s))", (today,cutoff)).fetchone()["n"]
+    return dict(attempts=attempts+legacy, daily_limit=DAILY_LIMIT, active=active,
+                concurrent_limit=CONCURRENT_LIMIT, failed=failed, session_limit=SESSION_LIMIT,
+                day="UTC")
+
+
+def ensure_request_schema():
+    schema = Path(__file__).with_name("request_schema.sql").read_text(encoding="utf-8")
+    with db() as conn:
+        conn.execute(LOCK_SQL)
+        for statement in schema.split(";"):
+            if statement.strip():
+                conn.execute(statement)
+
+
+@app.on_event("startup")
+def migrate_requests():
+    ensure_request_schema()
+
+
+def request_id(value):
+    if not isinstance(value, str):
+        return None
+    try:
+        return str(uuid.UUID(value))
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
+def stream_line(event):
+    return json.dumps(event, ensure_ascii=False) + "\n"
+
+
+def streaming(generator):
+    return StreamingResponse(generator, media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-cache, no-transform",
+                                      "X-Accel-Buffering": "no"})
+
+
 
 def db():
     return psycopg.connect(DATABASE_URL, row_factory=dict_row)
 
-def error(message: str, status: int = 400):
-    return JSONResponse({"error": message}, status_code=status)
+def error(message: str, status: int = 400, code: str = "invalid"):
+    return JSONResponse({"error": message, "code": code}, status_code=status)
 
 def session_for(conn, sid: str, token: str):
     try:
@@ -70,6 +146,7 @@ def health():
         with db() as conn:
             conn.execute("SELECT id, survey_json, event_log_json FROM experiment_sessions LIMIT 0")
             conn.execute("SELECT id, first_token_server_ms FROM experiment_chat_turns LIMIT 0")
+            conn.execute("SELECT request_id, status FROM experiment_chat_requests LIMIT 0")
         if not all((STUDY_ACCESS_CODE, LLM_API_KEY.strip(), LLM_MODEL.strip(), ALLOWED_ORIGINS)):
             return error("服务配置未完成。", 503)
         return {"ok": True, "service": "ai-waiting-experiment"}
@@ -90,8 +167,22 @@ async def start(request: Request):
 
     # Serialize allocation to avoid simultaneous participants being assigned
     # using the same stale group counts.
+    start_id = request_id(body.get("start_id")) if "start_id" in body else None
+    if "start_id" in body and not start_id:
+        return error("参与请求编号格式有误。")
     with db() as conn:
-        conn.execute("SELECT pg_advisory_xact_lock(72419026)")
+        conn.execute(LOCK_SQL)
+        if start_id:
+            old = conn.execute(
+                "SELECT s.id, s.session_token, s.condition, s.task_type, s.delay_seconds "
+                "FROM experiment_start_requests r JOIN experiment_sessions s ON s.id=r.session_id "
+                "WHERE r.request_id=%s", (start_id,)).fetchone()
+            if old:
+                return {"session_id": str(old["id"]), "session_token": str(old["session_token"]),
+                        "condition": old["condition"], "task_type": old["task_type"],
+                        "delay_seconds": old["delay_seconds"]}
+        if conn.execute("SELECT count(*) n FROM experiment_sessions WHERE created_at >= %s", (day_start(),)).fetchone()["n"] >= START_LIMIT:
+            return error("今日参与名额已达到研究者设定上限。", 429, "start_limit")
         rows = conn.execute(
             "SELECT condition, COUNT(*) AS n FROM experiment_sessions GROUP BY condition"
         ).fetchall()
@@ -112,6 +203,8 @@ async def start(request: Request):
              chosen["delay_seconds"], str(body.get("experiment_version", "unknown")),
              now, now),
         )
+        if start_id:
+            conn.execute("INSERT INTO experiment_start_requests(request_id,session_id) VALUES(%s,%s)",(start_id,sid))
     return {
         "session_id": sid, "session_token": token,
         "condition": chosen["condition"], "task_type": chosen["task_type"],
@@ -129,8 +222,9 @@ async def resume(request: Request):
         if not session:
             return error("无法恢复此会话。", 403)
         turns = conn.execute(
-            "SELECT task_index, user_prompt, assistant_response FROM experiment_chat_turns "
-            "WHERE session_id=%s ORDER BY id",
+            "SELECT t.task_index, t.user_prompt, t.assistant_response, r.request_id "
+            "FROM experiment_chat_turns t LEFT JOIN experiment_chat_requests r ON r.turn_id=t.id "
+            "WHERE t.session_id=%s ORDER BY t.id",
             (sid,),
         ).fetchall()
     return {"status": session["status"], "task_type": session["task_type"],
@@ -144,22 +238,12 @@ async def chat(request: Request):
     if not isinstance(body, dict):
         return error("请求格式有误。")
     sid, token = body.get("session_id"), body.get("session_token")
-    with db() as conn:
-        session = session_for(conn, sid, token)
-        if not session or session["status"] != "started":
-            return error("实验会话无效或已结束。", 403)
-        count = conn.execute(
-            "SELECT COUNT(*) AS n FROM experiment_chat_turns WHERE session_id=%s",
-            (sid,),
-        ).fetchone()["n"]
     prompt = body.get("prompt")
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 4000:
         return error("提示词不能为空且不能超过4000字符。")
     task_index = body.get("task_index")
     if type(task_index) is not int or task_index not in (1, 2, 3):
         return error("任务序号无效。")
-    if count >= 30:
-        return error("本次实验已达到30轮上限。", 429)
 
     history = body.get("history", [])
     if not isinstance(history, list):
@@ -168,6 +252,60 @@ async def chat(request: Request):
     for item in history[-12:]:
         if isinstance(item, dict) and item.get("role") in ("user", "assistant") and isinstance(item.get("content"), str):
             safe_history.append({"role": item["role"], "content": item["content"][:4000]})
+
+    rid = request_id(body.get("request_id")) if "request_id" in body else str(uuid.uuid4())
+    if not rid:
+        return error("对话请求编号格式有误。")
+    fingerprint = hashlib.sha256(json.dumps([task_index, prompt.strip(), safe_history],
+                         ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
+
+    # Serialize admission and commit, never the model network call.
+    with db() as conn:
+        conn.execute(LOCK_SQL)
+        session = session_for(conn, sid, token)
+        if not session:
+            return error("实验会话无效。", 403)
+        expire_requests(conn)
+        old = conn.execute(
+            "SELECT status, fingerprint, turn_id FROM experiment_chat_requests "
+            "WHERE request_id=%s AND session_id=%s", (rid, sid)).fetchone()
+        if old:
+            if old["fingerprint"] != fingerprint:
+                return error("请先恢复上一条未确认消息，再发送其他内容。", 409, "request_conflict")
+            if old["status"] == "completed":
+                row = conn.execute("SELECT assistant_response, first_token_server_ms, total_server_ms "
+                                   "FROM experiment_chat_turns WHERE id=%s AND session_id=%s",
+                                   (old["turn_id"], sid)).fetchone()
+                if not row:
+                    return error("已登记的回复不存在，请联系研究者。", 409, "request_conflict")
+
+                async def replay():
+                    yield stream_line({"type":"recovered", "server_ms":row["first_token_server_ms"]})
+                    yield stream_line({"type":"delta", "delta":row["assistant_response"]})
+                    yield stream_line({"type":"done", "server_total_ms":row["total_server_ms"],
+                                       "first_token_server_ms":row["first_token_server_ms"], "replayed":True})
+                return streaming(replay())
+            if old["status"] == "running":
+                return error("这条消息仍在处理，请稍后查回原回复。", 409, "in_progress")
+            return error("上一条请求已结束但未保存回复。可以手动开启一次新尝试。", 409, "attempt_failed")
+        if conn.execute("SELECT 1 FROM experiment_chat_requests WHERE request_id=%s", (rid,)).fetchone():
+            return error("请求编号冲突。", 409, "request_conflict")
+        if session["status"] != "started":
+            return error("实验会话已结束。", 403)
+        if conn.execute("SELECT 1 FROM experiment_chat_requests WHERE session_id=%s AND status='running'", (sid,)).fetchone():
+            return error("当前实验存在正在处理的消息，请稍后再试。", 409, "in_progress")
+        attempts = conn.execute("SELECT count(*) n FROM experiment_chat_requests WHERE session_id=%s", (sid,)).fetchone()["n"]
+        legacy = conn.execute("SELECT count(*) n FROM experiment_chat_turns t WHERE session_id=%s AND "
+                              "NOT EXISTS (SELECT 1 FROM experiment_chat_requests r WHERE r.turn_id=t.id)", (sid,)).fetchone()["n"]
+        if attempts + legacy >= SESSION_LIMIT:
+            return error("本次实验达到调用尝试次数上限，请联系研究者。", 429, "session_limit")
+        totals = usage(conn)
+        if totals["attempts"] >= DAILY_LIMIT:
+            return error("今日 AI 调用额度已用完，请联系研究者。", 429, "daily_limit")
+        if totals["active"] >= CONCURRENT_LIMIT:
+            return error("当前 AI 服务繁忙，请稍后手动重试。", 429, "busy")
+        conn.execute("INSERT INTO experiment_chat_requests(request_id,session_id,fingerprint,status,created_at) "
+                     "VALUES(%s,%s,%s,'running',%s)", (rid,sid,fingerprint,utcnow()))
 
     instructions = (
         "你是一名友好、认真、富有创造力的中文 AI 助手。请帮助参与者完成创作类任务，回答具体、清晰、自然。"
@@ -191,7 +329,7 @@ async def chat(request: Request):
         first_sent = False
         stream_done = False
         try:
-            async with httpx.AsyncClient(transport=provider_transport, timeout=httpx.Timeout(120.0, connect=20.0)) as client:
+            async with asyncio.timeout(STREAM_DEADLINE_SECONDS), httpx.AsyncClient(transport=provider_transport, timeout=httpx.Timeout(120.0, connect=20.0)) as client:
                 async with client.stream(
                     "POST", f"{LLM_BASE_URL}/chat/completions",
                     headers=headers, json=payload
@@ -222,7 +360,6 @@ async def chat(request: Request):
                         if not first_sent:
                             remaining = session["delay_seconds"] - (time.monotonic() - request_started)
                             if remaining > 0:
-                                import asyncio
                                 await asyncio.sleep(remaining)
                             first_ms = int((time.monotonic() - request_started) * 1000)
                             first_sent = True
@@ -231,7 +368,6 @@ async def chat(request: Request):
                                 "assigned_delay_seconds": session["delay_seconds"]
                             }) + "\n"
                         else:
-                            import asyncio
                             await asyncio.sleep(0.04)
                         answer.append(delta)
                         yield json.dumps({"type": "delta", "delta": delta}, ensure_ascii=False) + "\n"
@@ -244,22 +380,36 @@ async def chat(request: Request):
                 return
             total_ms = int((time.monotonic() - request_started) * 1000)
             with db() as conn:
-                conn.execute(
+                conn.execute(LOCK_SQL)
+                current = conn.execute("SELECT status FROM experiment_chat_requests WHERE request_id=%s", (rid,)).fetchone()
+                if not current or current["status"] != "running":
+                    raise RuntimeError("Request no longer active")
+                turn = conn.execute(
                     """INSERT INTO experiment_chat_turns
                     (session_id, task_index, user_prompt, assistant_response,
                      first_token_server_ms, total_server_ms, created_at)
-                    VALUES (%s,%s,%s,%s,%s,%s,%s)""",
+                    VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
                     (sid, task_index, prompt.strip(), full_answer, first_ms, total_ms, utcnow()),
-                )
+                ).fetchone()
+                conn.execute("UPDATE experiment_chat_requests SET status='completed',turn_id=%s,finished_at=%s WHERE request_id=%s",
+                             (turn["id"],utcnow(),rid))
             yield json.dumps({"type": "done", "server_total_ms": total_ms,
                               "first_token_server_ms": first_ms}) + "\n"
         except Exception as exc:
             print("chat stream error:", type(exc).__name__)
             yield json.dumps({"type": "error", "message": "连接中断或服务异常，请重试。"}, ensure_ascii=False) + "\n"
 
-    return StreamingResponse(generate(), media_type="application/x-ndjson",
-                             headers={"Cache-Control": "no-cache, no-transform",
-                                      "X-Accel-Buffering": "no"})
+        finally:
+            # Failed/disconnected requests still count toward the configured limit.
+            try:
+                with db() as conn:
+                    conn.execute(LOCK_SQL)
+                    conn.execute("UPDATE experiment_chat_requests SET status='failed',finished_at=%s "
+                                 "WHERE request_id=%s AND status='running'", (utcnow(),rid))
+            except Exception as exc:
+                print("request finalization error:", type(exc).__name__)
+
+    return streaming(generate())
 
 SCALES = (
     "perceived_wait", "time_passed", "uncertainty", "boredom", "anxiety",
@@ -291,9 +441,13 @@ async def complete(request: Request):
         return error("请完成三个任务，并检查全部量表题。")
     sid, token = body.get("session_id"), body.get("session_token")
     with db() as conn:
+        conn.execute(LOCK_SQL)
         session = session_for(conn, sid, token)
         if not session:
             return error("实验会话无效。", 403)
+        expire_requests(conn)
+        if conn.execute("SELECT 1 FROM experiment_chat_requests WHERE session_id=%s AND status='running'", (sid,)).fetchone():
+            return error("仍有正在处理的回复，请稍后再提交。", 409, "in_progress")
         # Retrying after a lost HTTP response must not overwrite a completed record.
         if session["status"] == "started":
             count = conn.execute(

@@ -40,6 +40,8 @@ with tempfile.TemporaryDirectory() as temp:
     assert resumed["status"] == "completed" and len(resumed["turns"]) == 3
     report = client.get("/research/summary", headers=headers).json()
     assert report["turns"] == 3 and report["groups"][0]["completed"] == 1
+    assert report["calls"]["attempts"] == 3 and report["calls"]["failed"] == 0
+    assert report["quality"]["incomplete_tasks"] == 0
     assert report["recent"][0]["id"] == auth["session_id"]
     assert "session_token" not in report["recent"][0]
     assert client.get("/research/summary?status=started",headers=headers).json()["turns"] == 0
@@ -54,7 +56,7 @@ with tempfile.TemporaryDirectory() as temp:
     assert snapshot.execute("PRAGMA quick_check").fetchone()[0] == "ok"
     assert snapshot.execute("SELECT COUNT(*) FROM experiment_chat_turns").fetchone()[0] == 3
     snapshot.close()
-    for name,count in (("sessions",1),("turns",3)):
+    for name,count in (("sessions",1),("turns",3),("quality",1)):
         r = client.get("/research/"+name, headers=headers)
         assert len(list(csv.DictReader(io.StringIO(r.text)))) == count
         assert auth["session_token"] not in r.text
@@ -64,7 +66,7 @@ with tempfile.TemporaryDirectory() as temp:
     desktop.STATE = Path(temp)
     assert client.get("/research/excel").status_code == 403
     book = load_workbook(io.BytesIO(client.get("/research/excel",headers=headers).content))
-    assert [s.max_row for s in book] == [2, 4]
+    assert [s.max_row for s in book] == [2, 4, 2]
     assert "session_token" not in [c.value for c in book.worksheets[0][1]]
     from types import SimpleNamespace
     app.state.desktop_server = SimpleNamespace(should_exit=False)
