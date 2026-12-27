@@ -17,12 +17,12 @@ function mount(){
  }
  const storage={getItem:k=>memory.get(k),setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k)};
  const c=vm.createContext({window:{API_BASE:"https://example.invalid",scrollTo(){}},document:{getElementById:el,createElement:element,querySelector:query,hidden:false},
- location:{reload(){}},sessionStorage:storage,performance:{now:()=>5},TextDecoder,fetch:async(url,opt)=>{
+ location:{reload(){}},sessionStorage:storage,performance:{now:()=>5},TextDecoder,crypto:require('node:crypto').webcrypto,fetch:async(url,opt)=>{
    const route=url.split("/").pop(), body=JSON.parse(opt.body);calls.push(route);
    if(route==="start")return {ok:true,json:async()=>({...auth,task_type:"creation",delay_seconds:2})};
    if(route==="resume")return {ok:true,json:async()=>({status:done?"completed":"started",task_type:"creation",delay_seconds:2,turns:server})};
    if(route==="chat"){
-     server.push({task_index:body.task_index,user_prompt:body.prompt,assistant_response:"回复"});
+     server.push({request_id:body.request_id,task_index:body.task_index,user_prompt:body.prompt,assistant_response:"回复"});
      const events=[{type:"first_token",server_ms:2000},{type:"delta",delta:"回复"},...(lost?[]:[{type:"done"}])];
      let i=0;return {ok:true,body:{getReader:()=>({read:async()=>i<events.length?{value:Buffer.from(JSON.stringify(events[i++])+"\n")}:{done:true}})}};
    }

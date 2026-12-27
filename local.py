@@ -83,6 +83,7 @@ def build(live, key, admin, data_dir=DATA):
         conn.executescript(schema.replace("BIGSERIAL PRIMARY KEY", "INTEGER PRIMARY KEY")
                            .replace("UUID", "TEXT").replace("JSONB", "TEXT").replace("::jsonb", ""))
     api.db = database
+    api.ensure_request_schema()
     if not live:
         api.provider_transport = httpx.MockTransport(sample)
     app = api.app
@@ -133,6 +134,7 @@ def build(live, key, admin, data_dir=DATA):
                 snapshot.close()
         with database() as conn:
             conn.execute("BEGIN")
+            calls = api.usage(conn)
             sessions = conn.execute("""SELECT id, condition, status, created_at, completed_at,
                 survey_json, task_records_json, event_log_json, experiment_version FROM experiment_sessions
                 ORDER BY created_at DESC""").fetchall()
@@ -154,6 +156,19 @@ def build(live, key, admin, data_dir=DATA):
         by_session = {r["id"]: [] for r in sessions}
         for turn in turns:
             by_session[turn["session_id"]].append(turn)
+        quality_fields = ["session_id","condition","status","version","saved_tasks",
+                          "late_turns","hidden_first","unconfirmed","recovered"]
+        quality_rows = []
+        for row in sessions:
+            saved = by_session[row["id"]]
+            events = [e for e in json.loads(row["event_log_json"]) if isinstance(e,dict)]
+            target = groups[row["condition"]]["delay_seconds"] * 1000
+            quality_rows.append([row["id"],row["condition"],row["status"],row["experiment_version"],
+                len({t["task_index"] for t in saved}),
+                sum(t["first_token_server_ms"] is not None and t["first_token_server_ms"] > target+500 for t in saved),
+                sum(e.get("type")=="first_text_dom" and e.get("hidden") is True for e in events),
+                sum(e.get("type")=="turn_unconfirmed" for e in events),
+                sum(e.get("type")=="turn_recovered" for e in events)])
         if kind == "summary":
             summary = []
             for name, c in groups.items():
@@ -165,7 +180,10 @@ def build(live, key, admin, data_dir=DATA):
                     mean_ms=round(sum(times)/len(times)) if times else None,
                     late_turns=sum(ms > c["delay_seconds"]*1000+500 for ms in times)))
             return dict(mode=mode, desktop=hasattr(app.state, "desktop_server"),
-                groups=summary, turns=len(turns), versions=versions,
+                groups=summary, turns=len(turns), versions=versions, calls=calls,
+                quality=dict(incomplete_tasks=sum(r[2]=='completed' and r[4]!=3 for r in quality_rows),
+                    late=sum(r[5]>0 for r in quality_rows), hidden=sum(r[6]>0 for r in quality_rows),
+                    unconfirmed=sum(r[7]>0 for r in quality_rows), recovered=sum(r[8]>0 for r in quality_rows)),
                 recent=[dict(id=r["id"], condition=r["condition"], status=r["status"],
                     version=r["experiment_version"], created_at=r["created_at"],
                     completed_at=r["completed_at"], turns=len(by_session[r["id"]])) for r in sessions[:100]])
@@ -187,6 +205,10 @@ def build(live, key, admin, data_dir=DATA):
             times.append(["会话编号","轮次编号","任务序号","服务端首段毫秒","服务端总毫秒","保存时间 UTC"])
             for row in turns:
                 times.append(list(row))
+            quality = book.create_sheet("质量检查")
+            quality.append(["会话编号","实验条件","状态","版本","有回复的任务数","首段超目标500ms轮次","首段隐藏次数","未确认次数","恢复回复次数"])
+            for row in quality_rows:
+                quality.append(row)
             for ws in book:
                 ws.freeze_panes = "B2"
                 ws.auto_filter.ref = ws.dimensions
@@ -197,7 +219,7 @@ def build(live, key, admin, data_dir=DATA):
             output = io.BytesIO()
             book.save(output)
             return Response(output.getvalue(),media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-        if kind not in ("sessions","turns"):
+        if kind not in ("sessions","turns","quality"):
             return Response(status_code=404)
         buf = io.StringIO()
         writer = csv.writer(buf)
@@ -211,6 +233,9 @@ def build(live, key, admin, data_dir=DATA):
                     sum(e.get("type")=="first_text_dom" and e.get("hidden") is True for e in events),
                     sum(e.get("type")=="turn_unconfirmed" for e in events),
                     *[survey.get(k) for k in api.SCALES]])
+        elif kind == "quality":
+            writer.writerow(quality_fields)
+            writer.writerows(quality_rows)
         else:
             writer.writerow(["session_id","turn_id","task_index","first_token_server_ms",
                              "total_server_ms","created_at"])
