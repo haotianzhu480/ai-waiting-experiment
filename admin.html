@@ -1,17 +1,38 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>研究者后台 · 本机</title>
 <style>
-body{margin:6vh auto;padding:0 18px;max-width:760px;background:#f2f6f4;color:#163d38;font:16px/1.7 system-ui,"Microsoft YaHei",sans-serif}
-section{background:white;border:1px solid #dce6e1;border-radius:20px;padding:24px}h1{margin:4px 0 24px}small,p{color:#56746b}
-button,input{border-radius:10px;padding:10px 14px;background:#106657;color:white;border:none;font:inherit;margin:5px 0;cursor:pointer}
-input{background:#edf4ef;color:inherit;width:min(84%,310px);cursor:text}table{width:100%;border-collapse:collapse;margin:18px 0}td,th{text-align:right;border-bottom:1px solid #e1e9e4;padding:10px 2px}td:first-child,th:first-child{text-align:left}
-#stats{background:#104e47;color:#fff;padding:16px;border-radius:12px}#err{color:#a33925}
-</style>
-<small>人机交互研究室　/　本地预实验</small><h1>研究者后台</h1>
-<section><form id="login"><label>输入启动窗口中的研究者口令<br><input type="password" autocomplete="off" id="password" required></label> <button>查看数据</button></form>
-<div hidden id="board"><div id="stats"></div><table><thead><tr><th>条件</th><th>已开始</th><th>已完成</th><th>完成率</th></tr></thead><tbody></tbody></table>
-<button onclick="download('excel')">导出 Excel</button> <button onclick="download('sessions')">导出会话 CSV</button> <button onclick="download('turns')">导出对话计时 CSV</button> <button onclick="refresh()">刷新</button> <button onclick="location.reload()">锁定</button>
-<p>每次开始生成一个会话。导出不包含身份令牌、对话原文或开放题文本。请妥善保管下载文件。</p>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6f4;color:#173b35;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1120px;margin:0 auto;padding:36px 20px 60px}h1{margin:4px 0 12px;line-height:1.2;font-size:30px}h2{margin:0 0 12px;font-size:20px}p,small{color:#55736a}
+section,.panel{background:white;border:1px solid #dce6e1;border-radius:18px;padding:20px;margin:16px 0}
+[hidden]{display:none!important}.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:space-between}.actions{display:flex;gap:8px;flex-wrap:wrap}
+button,input,select{border-radius:9px;padding:10px 14px;font:inherit;min-height:44px}button{background:#106657;color:white;border:0;cursor:pointer;font-weight:600}button.secondary{background:#e8f1ed;color:#165c50}button:hover{filter:brightness(.94)}
+input,select{background:white;color:inherit;border:1px solid #baccbf;min-width:0}input[type=password]{width:min(100%,330px)}
+:focus-visible{outline:3px solid #d89f32;outline-offset:2px}
+#stats{margin:10px 0;color:#173b35;font-weight:bold}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0}.metric{border-radius:12px;background:#edf5f0;padding:15px}.metric b{display:block;font-size:27px;line-height:1.25}
+table{width:100%;border-collapse:collapse;margin:8px 0;white-space:nowrap}td,th{text-align:right;border-bottom:1px solid #e1e9e4;padding:11px 10px}td:first-child,th:first-child{text-align:left}th{font-size:12px;color:#436257;background:#f2f6f4}
+.scroll{overflow:auto}.filters{display:flex;gap:12px;flex-wrap:wrap}.filters label{display:grid;gap:5px;font-size:13px}.filters select{max-width:235px}
+#err{color:#a33925;min-height:1.4em}summary{cursor:pointer;font-weight:bold}#stamp{font-size:12px}.warn{background:#fff5de;color:#745315;padding:12px;border-radius:10px}
+@media(max-width:680px){main{padding:18px 10px}.metrics{grid-template-columns:repeat(2,1fr)}.panel,section{padding:14px}.filters label{flex:1;min-width:42%}.filters select{width:100%}.metric b{font-size:24px}h1{font-size:26px}}
+</style><body><main>
+<small>人机交互研究室 · 本地预实验</small><h1>研究者后台</h1>
+<section id="login-panel"><form id="login"><label>输入启动窗口中的研究者口令<br><input type="password" autocomplete="off" id="password" required></label> <button>查看数据</button><p>使用桌面的「AI 研究者后台」快捷方式可自动登录。</p></form></section>
+<div hidden id="board">
+<div class="bar"><div id="stats"></div><div class="actions"><button class="secondary" onclick="refresh()">刷新</button> <button class="secondary" onclick="location.reload()">锁定</button></div></div>
+<small id="stamp"></small>
+<div class="panel"><h2>筛选实验记录</h2>
+<div class="filters">
+<label>实验条件<select id="group"><option value="">全部</option><option value="creation-2">创作 · 2 秒</option><option value="creation-9">创作 · 9 秒</option><option value="creation-20">创作 · 20 秒</option><option value="advice-2">建议 · 2 秒</option><option value="advice-9">建议 · 9 秒</option><option value="advice-20">建议 · 20 秒</option></select></label>
+<label>完成状态<select id="state"><option value="">全部</option><option value="started">未完成</option><option value="completed">已完成</option></select></label>
+<label>实验版本<select id="version"><option value="">全部</option></select></label>
+</div><p>统计与 Excel、CSV 导出使用相同筛选条件。</p></div>
+<div class="metrics"><div class="metric"><small>已开始</small><b id="started">–</b></div><div class="metric"><small>已完成</small><b id="completed">–</b></div><div class="metric"><small>未完成</small><b id="incomplete">–</b></div><div class="metric"><small>已保存对话</small><b id="turncount">–</b></div></div>
+<div class="panel"><h2>各组完成与延迟</h2><div class="scroll"><table><thead><tr><th>实验条件</th><th>已开始</th><th>已完成</th><th>完成率</th><th>首段平均毫秒</th><th>超目标 500ms 的轮次</th></tr></thead><tbody id="group-rows"></tbody></table></div>
+<small>末列只用于定位延迟偏差，为技术观察阈值。不能据此判断样本无效。完成率以当前筛选范围内开始记录为分母。</small></div>
+<div class="panel"><h2>最近会话</h2><div class="scroll"><table><thead><tr><th>会话编号</th><th>版本</th><th>条件</th><th>状态</th><th>保存轮次</th><th>开始时间</th></tr></thead><tbody id="recent"></tbody></table></div><small>最多显示最近 100 条记录，不展示对话原文。未完成不等于当前仍在线。</small></div>
+<div class="panel"><h2>数据下载与备份</h2><div class="actions"><button onclick="download('excel')">导出 Excel</button><button class="secondary" onclick="download('sessions')">会话 CSV</button><button class="secondary" onclick="download('turns')">计时 CSV</button><button class="secondary" onclick="download('backup')">下载完整数据库备份</button></div>
+<p>Excel 和 CSV 省略会话令牌、对话原文及开放题原文。完整备份包含当前模式全部原始数据，不受筛选限制，不含 API 密钥，文件未加密。应保存到安全位置，勿上传公开仓库或直接分享。</p></div>
 <details hidden id="controls"><summary>模式与本机设置</summary>
 <p>切换前请先完成当前实验。设置后服务将停止，下次双击图标会使用新模式。真实对话会传给 DeepSeek 并按用量收费。</p>
 <input type="password" autocomplete="off" id="apiKey" placeholder="首次启用或更换时填写 API Key">
@@ -20,33 +41,55 @@ input{background:#edf4ef;color:inherit;width:min(84%,310px);cursor:text}table{wi
 <button onclick="control('forget')">清除密钥并改用模拟</button>
 <button onclick="control('stop')">停止服务</button>
 <p>密钥由 Windows 当前账户加密保存。仅在自己的账户使用本机快捷方式，离开前请锁定电脑。</p>
-</details></div>
-<div id="err" role="alert"></div></section>
+</details></div><div id="err" role="alert"></div></main>
 <script>
 const $=id=>document.getElementById(id);
-let token,mode;
+let token,mode,refreshing=false,queued=false;
+function filters(){
+ const q=new URLSearchParams();
+ for(const [k,id] of [["condition","group"],["status","state"],["version","version"]])if($(id).value)q.set(k,$(id).value);
+ return q.toString();
+}
 async function read(kind){
- const r=await fetch("/research/"+kind,{headers:{Authorization:"Bearer "+token}});
- if(!r.ok)throw Error("请核对本次启动的口令。");
+ const query=kind==="backup"?"":filters();
+ const r=await fetch("/research/"+kind+(query?"?"+query:""),{headers:{Authorization:"Bearer "+token}});
+ if(!r.ok)throw Error(r.status===403?"登录已失效，请重新打开研究者后台。":"读取数据失败，请稍后重试。");
  return r;
 }
+const label=name=>name.replace("creation-","创作 · ").replace("advice-","建议 · ")+" 秒";
+function row(parent,values){
+ const r=parent.insertRow();
+ for(const v of values)r.insertCell().textContent=v;
+}
 async function refresh(){
+ if(refreshing){queued=true;return}
+ refreshing=true;
  try{
  const d=await (await read("summary")).json();mode=d.mode;$("controls").hidden=!d.desktop;
- $("login").hidden=true;$("board").hidden=false;$("err").textContent="";
+ $("login-panel").hidden=true;$("board").hidden=false;$("err").textContent="";
+ const v=$("version").value;$("version").replaceChildren(new Option("全部",""));
+ for(const item of d.versions)$("version").add(new Option(item,item));
+ if(d.versions.includes(v))$("version").value=v;
  const sum=k=>d.groups.reduce((a,g)=>a+g[k],0);
- $("stats").textContent=(mode==="demo"?"模拟演示":"DeepSeek")+"　已完成 "+sum("completed")+" / "+sum("started")+"　已保存 "+d.turns+" 轮对话";
- const body=document.querySelector("tbody");body.replaceChildren();
- for(const g of d.groups){
- const row=body.insertRow();
- for(const val of [g.name.replace("creation-","创作 · ").replace("advice-","建议 · ")+" 秒",g.started,g.completed,g.started?Math.round(100*g.completed/g.started)+"%":"—"])row.insertCell().textContent=val;
- }
- }catch(e){$("board").hidden=true;$("login").hidden=false;$("err").textContent=e.message}
+ $("stats").textContent=(mode==="demo"?"模拟演示":"DeepSeek")+" 数据库";
+ $("started").textContent=sum("started");$("completed").textContent=sum("completed");
+ $("incomplete").textContent=sum("started")-sum("completed");$("turncount").textContent=d.turns;
+ $("stamp").textContent="最近更新 "+new Date().toLocaleTimeString()+" · 登录期间每 30 秒刷新";
+ const groups=$("group-rows");groups.replaceChildren();
+ for(const g of d.groups)row(groups,[label(g.name),g.started,g.completed,g.started?Math.round(100*g.completed/g.started)+"%":"—",g.mean_ms??"—",g.late_turns]);
+ const recent=$("recent");recent.replaceChildren();
+ for(const s of d.recent)row(recent,[s.id,s.version,label(s.condition),s.status==="completed"?"已完成":"未完成",s.turns,new Date(s.created_at).toLocaleString()]);
+ if(!d.recent.length)row(recent,["暂无匹配记录","—","—","—","—","—"]);
+ }catch(e){$("err").textContent=e.message;if($("board").hidden||e.message.includes("登录已失效")){$("board").hidden=true;$("login-panel").hidden=false}}
+ finally{refreshing=false;if(queued){queued=false;refresh()}}
 }
 $("login").onsubmit=e=>{e.preventDefault();token=$("password").value.trim();$("password").value="";refresh()};
+for(const id of ["group","state","version"])$(id).onchange=refresh;
+setInterval(()=>{if(token&&!document.hidden&&!$("board").hidden)refresh()},30000);
 async function download(kind){
+ if(kind==="backup"&&!confirm("下载当前模式的全部原始数据库？备份包含提示词、答案及会话凭证。请保存到安全位置。"))return;
  try{const a=document.createElement("a");a.href=URL.createObjectURL(await (await read(kind)).blob());
- a.download=mode+"-"+kind+"-"+Date.now()+(kind==="excel"?".xlsx":".csv");a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
+ a.download=mode+"-"+kind+"-"+Date.now()+(kind==="excel"?".xlsx":kind==="backup"?".sqlite3":".csv");a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
  catch(e){$("err").textContent=e.message}
 }
 async function control(action){
@@ -69,4 +112,4 @@ async function unlock(){
  }catch{$("err").textContent="登录已过期，请重新双击研究者后台图标。"}
 }
 unlock();
-</script></html>
+</script></body></html>
