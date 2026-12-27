@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light"><title>AI 对话体验 · 预实验</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">✳</span><div><strong>对话研究</strong><small>AI 交互体验预实验</small></div></div>
+    <div class="sidebar-content">
+      <div id="nav-intro" class="nav-label">参与须知</div>
+      <div id="chat-nav" hidden>
+        <div class="nav-label">对话任务</div>
+        <div id="nav-one" class="nav-item"><span>1</span><div>对话一<small id="nav-label-1">未开始</small></div></div>
+        <div id="nav-two" class="nav-item"><span>2</span><div>对话二<small id="nav-label-2">未开始</small></div></div>
+        <div class="nav-rule"></div>
+        <div id="nav-survey" class="nav-item"><span>✓</span><div>体验反馈<small>作答与提交</small></div></div>
+      </div>
+    </div>
+    <a class="old-link" href="../">返回原版研究</a>
+  </aside>
+  <main class="workspace">
+    <header class="topbar"><div class="top-left"><span class="mobile-mark">✳</span><strong id="header-title">参与说明</strong><span class="top-divider"></span><span id="header-sub" class="subtle">预实验</span></div><button id="exit" class="text-button" hidden>退出</button></header>
+    <section id="intro" class="screen intro-screen">
+      <div class="intro-card">
+        <div class="intro-icon" aria-hidden="true">✳</div>
+        <h1>生成式 AI 交互体验研究</h1>
+        <p class="lead">像平时使用 AI 一样完成两次简短对话，并分享你的使用体验。</p>
+        <div class="facts"><span>两次对话</span><span>约 6–10 分钟</span><span>年满 18 周岁</span></div>
+        <div class="info"><h2>参与前请了解</h2><p>本预实验模拟生成式 AI 交互，使用标准化预设回复，研究过程中将记录发送和回复时间、本网页可见状态变化以及你的作答。不读取其他页面、应用、文件或个人消息。</p><p>参与完全自愿。请勿填写真实姓名、联系方式等身份信息。你可以随时退出，已经保存的记录不会自动删除。正式招募须由研究者确认知情同意与联系方式。</p>
+          <p id="mode-note" class="mode-note"></p>
+        </div>
+        <div id="unconfigured" class="notice" hidden>当前公开页面尚未连接正式研究服务。<a href="?demo=1">体验不保存数据的演示</a>。</div>
+        <div id="resume-box" class="notice" hidden><strong>检测到本标签页的未完成记录</strong><div class="button-row"><button id="resume" class="primary">继续实验</button><button id="discard" class="secondary">清除本页进度</button></div></div>
+        <form id="start-form">
+          <label class="check-label"><input id="age-confirm" type="checkbox" required>我已年满 18 周岁</label>
+          <label class="check-label"><input id="consent" type="checkbox" required>我已阅读说明并自愿参与</label>
+          <label id="code-wrap" class="field">参与码<input id="code" type="text" autocomplete="off" placeholder="由研究者提供" required></label>
+          <button type="submit" id="start" class="primary full">开始对话 <span aria-hidden="true">→</span></button>
+        </form>
+        <p id="intro-error" class="error" role="alert"></p>
+      </div>
+    </section>
+    <section id="chat-screen" class="screen chat-screen" hidden>
+      <div class="chat-scroll" id="chat-scroll">
+        <div class="thread">
+          <div class="scenario" id="scenario"><span class="scenario-label">任务情境</span><h1 id="task-title"></h1><p id="task-context"></p><p class="task-instruction">请向 AI 发送下方给出的消息，阅读回复后写下你会采用的方案及理由。</p></div>
+          <div id="messages" class="messages" aria-live="polite" aria-atomic="false"></div>
+          <form id="result-form" class="result-form" hidden>
+            <label for="answer">你的最终选择与理由</label>
+            <p class="subtle small">依据 AI 的回复简要写下你会怎么做，可以用自己的话概括。</p>
+            <textarea id="answer" maxlength="2000" rows="4" required placeholder="我会选择……因为……"></textarea>
+            <div class="button-row"><button id="next" class="primary" type="submit">完成本次任务 →</button></div>
+          </form>
+          <p id="chat-error" class="error" role="alert"></p>
+        </div>
+      </div>
+      <div class="compose-area" id="compose-area">
+        <div class="composer"><label class="visually-hidden" for="prompt">发送给 AI 的任务消息</label><textarea id="prompt" readonly rows="3"></textarea>
+          <button id="send" class="send" aria-label="发送任务消息" title="发送">↑</button>
+        </div><div class="composer-caption" id="composer-caption">点击发送开始对话 · 本次使用统一任务消息</div>
+      </div>
+    </section>
+    <section id="survey-screen" class="screen form-screen" hidden>
+      <div class="form-card">
+        <div class="survey-progress" id="survey-progress"></div><h1 id="survey-title"></h1><p id="survey-context" class="lead"></p>
+        <form id="survey-form"><div id="survey-fields"></div><p class="error" id="survey-error" role="alert"></p><div class="button-row survey-actions"><button type="button" id="survey-back" class="secondary">上一步</button><button type="submit" id="survey-next" class="primary">继续 →</button></div></form>
+      </div>
+    </section>
+    <section id="done-screen" class="screen intro-screen" hidden><div class="intro-card"><div class="intro-icon">✓</div><h1>感谢你的参与</h1><p id="done-text" class="lead"></p><p class="info" id="debrief">本预实验通过不同的响应时长模拟 AI 等待情境，了解等待期间的活动与使用体验。所有参与者收到的任务回复为固定材料，而非实时模型结果。</p><p id="receipt" class="subtle"></p><div class="button-row"><a class="secondary link-button" href="../">返回原版</a><a id="again" class="primary link-button" href="?demo=1" hidden>再次演示</a></div></div></section>
+  </main>
+</div>
+<script src="../config.js"></script><script src="design.js"></script><script src="app.js"></script>
+</body></html>

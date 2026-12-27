@@ -21,7 +21,8 @@ table{width:100%;border-collapse:collapse;margin:8px 0;white-space:nowrap}td,th{
 <div hidden id="board">
 <div class="bar"><div id="stats"></div><div class="actions"><button class="secondary" onclick="refresh()">刷新</button> <button class="secondary" onclick="location.reload()">锁定</button></div></div>
 <small id="stamp"></small>
-<div class="panel"><h2>筛选实验记录</h2>
+<div class="panel"><div class="bar"><h2>2.0 等待行为预实验</h2><a href="/pilot/" target="_blank" rel="noopener">打开新版实验</a></div><p>标准化回复 · 两种任务交叉分配 · 独立数据表。以下统计与旧版筛选无关。</p><div class="scroll"><table><thead><tr><th>等待组</th><th>开始</th><th>完成</th><th>已记录任务</th><th>回复时页面隐藏</th><th>恢复请求</th><th>服务端偏差 &gt;500ms</th></tr></thead><tbody id="pilot-rows"></tbody></table></div><div class="actions"><button onclick="download('pilot-excel')">2.0 导出 Excel</button><button class="secondary" onclick="download('pilot-sessions')">2.0 会话 CSV</button><button class="secondary" onclick="download('pilot-trials')">2.0 任务与反馈 CSV</button><button class="secondary" onclick="download('pilot-backup')">2.0 数据库备份</button></div><small>新版使用独立本机数据库，不受原版模型模式或筛选影响。页面隐藏不能说明参与者具体做了什么。</small></div>
+<div class="panel"><h2>1.4 原版实验记录</h2>
 <div class="filters">
 <label>实验条件<select id="group"><option value="">全部</option><option value="creation-2">创作 · 2 秒</option><option value="creation-9">创作 · 9 秒</option><option value="creation-20">创作 · 20 秒</option><option value="advice-2">建议 · 2 秒</option><option value="advice-9">建议 · 9 秒</option><option value="advice-20">建议 · 20 秒</option></select></label>
 <label>完成状态<select id="state"><option value="">全部</option><option value="started">未完成</option><option value="completed">已完成</option></select></label>
@@ -51,7 +52,7 @@ function filters(){
  return q.toString();
 }
 async function read(kind){
- const query=kind==="backup"?"":filters();
+ const query=kind==="backup"||kind.startsWith("pilot-")?"":filters();
  const r=await fetch("/research/"+kind+(query?"?"+query:""),{headers:{Authorization:"Bearer "+token}});
  if(!r.ok)throw Error(r.status===403?"登录已失效，请重新打开研究者后台。":"读取数据失败，请稍后重试。");
  return r;
@@ -80,6 +81,9 @@ async function refresh(){
  $("stamp").textContent="最近更新 "+new Date().toLocaleTimeString()+" · 登录期间每 30 秒刷新";
  const groups=$("group-rows");groups.replaceChildren();
  for(const g of d.groups)row(groups,[label(g.name),g.started,g.completed,g.started?Math.round(100*g.completed/g.started)+"%":"—",g.mean_ms??"—",g.late_turns]);
+ const pilot=await (await read("pilot-summary")).json();
+ const pr=$("pilot-rows");pr.replaceChildren();
+ for(const g of pilot.groups)row(pr,[g.delay+" 秒",g.started,g.completed,g.saved,g.hidden,g.recovered,g.late]);
  const recent=$("recent");recent.replaceChildren();
  for(const s of d.recent)row(recent,[s.id,s.version,label(s.condition),s.status==="completed"?"已完成":"未完成",s.turns,new Date(s.created_at).toLocaleString()]);
  if(!d.recent.length)row(recent,["暂无匹配记录","—","—","—","—","—"]);
@@ -90,9 +94,9 @@ $("login").onsubmit=e=>{e.preventDefault();token=$("password").value.trim();$("p
 for(const id of ["group","state","version"])$(id).onchange=refresh;
 setInterval(()=>{if(token&&!document.hidden&&!$("board").hidden)refresh()},30000);
 async function download(kind){
- if(kind==="backup"&&!confirm("下载当前模式的全部原始数据库？备份包含提示词、答案及会话凭证。请保存到安全位置。"))return;
+ if((kind==="backup"||kind==="pilot-backup")&&!confirm("下载当前模式的全部原始数据库？备份包含提示词、答案及会话凭证。请保存到安全位置。"))return;
  try{const a=document.createElement("a");a.href=URL.createObjectURL(await (await read(kind)).blob());
- a.download=mode+"-"+kind+"-"+Date.now()+(kind==="excel"?".xlsx":kind==="backup"?".sqlite3":".csv");a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
+ a.download=(kind.startsWith("pilot-")?"v2":mode)+"-"+kind+"-"+Date.now()+(kind.endsWith("excel")?".xlsx":kind.endsWith("backup")?".sqlite3":".csv");a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
  catch(e){$("err").textContent=e.message}
 }
 async function control(action){
