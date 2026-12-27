@@ -2,6 +2,7 @@
 import asyncio
 import csv
 import io
+import itertools
 import json
 import random
 import time
@@ -20,7 +21,7 @@ D = json.loads(Path(__file__).with_name("conversation_design.json").read_text(en
 VERSION = D["version"]
 MIN_TURNS, MAX_TURNS = D["min_turns"], D["max_turns"]
 MAX_ATTEMPTS = 12
-SYSTEM = "你是一名友好、实用的中文学习助手，帮助大学生制定切实可行的期末复习方案。根据对话历史回应当前问题，自然开展多轮对话。尽量简洁具体，每轮约150至300字；必要时可调整。不要声称知道用户未提供的个人信息，不作时间或研究条件的推断。"
+SYSTEM = "你是一名友好、实用的中文学习助手，帮助大学生制定切实可行的期末复习方案。根据对话历史回应当前问题，自然开展多轮对话。尽量简洁具体，每轮约150至300字；必要时可调整。不要主动提及模型品牌或技术供应商；如果用户明确询问，不要虚构身份。不要声称知道用户未提供的个人信息，不作时间或研究条件的推断。"
 
 
 def pack(value):
@@ -49,6 +50,31 @@ def state(conn, row):
                          (row["id"],len(turns)+1)).fetchone()
     return dict(session_id=row["id"],session_token=row["session_token"],study_version=row["study_version"],
                 mode=row["mode"],status=row["status"],turns=turns,pending=dict(pending) if pending and pending["status"]=="running" else None)
+
+
+def round_plan(conn, mode):
+    # Balance all six orderings across participants, not just the first delay.
+    counts={order:0 for order in itertools.permutations(D["delays"])}
+    rows=conn.execute("SELECT p1.assigned_delay d1,p2.assigned_delay d2,p3.assigned_delay d3,count(*) n FROM conversation_sessions s JOIN conversation_round_plans p1 ON p1.session_id=s.id AND p1.turn_index=1 JOIN conversation_round_plans p2 ON p2.session_id=s.id AND p2.turn_index=2 JOIN conversation_round_plans p3 ON p3.session_id=s.id AND p3.turn_index=3 WHERE s.study_version=%s AND s.mode=%s GROUP BY p1.assigned_delay,p2.assigned_delay,p3.assigned_delay",(VERSION,mode)).fetchall()
+    for r in rows:
+        counts[(r["d1"],r["d2"],r["d3"])]=r["n"]
+    order=random.choice([order for order,n in counts.items() if n==min(counts.values())])
+    return list(order)+[random.choice(D["delays"]) for _ in range(MAX_TURNS-MIN_TURNS)]
+
+
+def delay_for_round(conn, row, index):
+    plan=conn.execute("SELECT assigned_delay FROM conversation_round_plans WHERE session_id=%s AND turn_index=%s",(row["id"],index)).fetchone()
+    if plan:
+        return plan["assigned_delay"]
+    if row["study_version"]=="waiting-conversation-3.0":
+        return row["assigned_delay"]
+    raise RuntimeError("Missing round assignment")
+
+
+async def hold_until_target(delay, received):
+    remaining=delay-(time.monotonic()-received)
+    if remaining>0:
+        await asyncio.sleep(remaining)
 
 
 def rating_set(value, keys):
@@ -105,13 +131,13 @@ def install(api):
             today=conn.execute("SELECT count(*) n FROM conversation_sessions WHERE created_at>=%s",(api.day_start(),)).fetchone()["n"]
             if today>=api.START_LIMIT:
                 return api.error("今日参与名额已满。",429)
-            groups={d:0 for d in D["delays"]}
-            for row in conn.execute("SELECT assigned_delay,count(*) n FROM conversation_sessions WHERE study_version=%s AND mode=%s GROUP BY assigned_delay",(VERSION,mode)).fetchall():
-                groups[row["assigned_delay"]]=row["n"]
-            delay=random.choice([d for d,n in groups.items() if n==min(groups.values())])
+            plan=round_plan(conn,mode)
+            delay=plan[0]
             sid,token=str(uuid.uuid4()),str(uuid.uuid4())
             conn.execute("INSERT INTO conversation_sessions(id,session_token,start_id,study_version,mode,model,assigned_delay,status,created_at) VALUES(%s,%s,%s,%s,%s,%s,%s,'started',%s)",
                          (sid,token,start_id,VERSION,mode,api.LLM_MODEL,delay,api.utcnow()))
+            for index,target in enumerate(plan,1):
+                conn.execute("INSERT INTO conversation_round_plans(session_id,turn_index,assigned_delay) VALUES(%s,%s,%s)",(sid,index,target))
             return state(conn,conn.execute("SELECT * FROM conversation_sessions WHERE id=%s",(sid,)).fetchone())
 
     @app.post("/conversation/resume")
@@ -180,7 +206,7 @@ def install(api):
                 return api.error("服务繁忙，请稍后手动重试。",429,"busy")
             conn.execute("INSERT INTO conversation_requests(request_id,session_id,turn_index,prompt,status,created_at) VALUES(%s,%s,%s,%s,'running',%s)",
                          (rid,sid,index,prompt,api.utcnow()))
-            delay=row["assigned_delay"]
+            delay=delay_for_round(conn,row,index)
             messages=[dict(role="system",content=SYSTEM)]
             for t in turns:
                 messages += [dict(role="user",content=t["prompt"]),dict(role="assistant",content=t["assistant_response"])]
@@ -231,9 +257,7 @@ def install(api):
                                 continue
                             if first is None:
                                 provider_first=int((time.monotonic()-provider_started)*1000)
-                                remaining=delay-(time.monotonic()-received)
-                                if remaining>0:
-                                    await asyncio.sleep(remaining)
+                                await hold_until_target(delay,received)
                                 first=int((time.monotonic()-received)*1000)
                                 yield api.stream_line(dict(type="first_token",server_ms=first))
                             else:
@@ -327,22 +351,28 @@ def install(api):
 def report(conn,kind,usage=None):
     sessions=conn.execute("SELECT id,study_version,mode,model,assigned_delay,status,created_at,completed_at,survey_json FROM conversation_sessions ORDER BY created_at").fetchall()
     requests=conn.execute("SELECT request_id,session_id,turn_index,status,created_at,finished_at,provider_first_ms,server_first_ms,total_server_ms,prompt_tokens,completion_tokens,finish_reason,telemetry_json,turn_survey_json FROM conversation_requests ORDER BY session_id,turn_index,created_at").fetchall()
+    by_id={s["id"]:s for s in sessions}
+    plans={(p["session_id"],p["turn_index"]):p["assigned_delay"] for p in conn.execute("SELECT session_id,turn_index,assigned_delay FROM conversation_round_plans").fetchall()}
+    def target(s,index):
+        if s["study_version"]=="waiting-conversation-3.0":
+            return s["assigned_delay"]
+        return plans[(s["id"],index)]
     if kind=="conversation-summary":
+        current=[s for s in sessions if s["study_version"]==VERSION]
+        ids={s["id"] for s in current}
         groups=[]
         for delay in D["delays"]:
-            ss=[s for s in sessions if s["assigned_delay"]==delay]
-            ids={s["id"] for s in ss}
-            rr=[r for r in requests if r["session_id"] in ids]
-            groups.append(dict(delay=delay,started=len(ss),completed=sum(s["status"]=="completed" for s in ss),
+            rr=[r for r in requests if r["session_id"] in ids and target(by_id[r["session_id"]],r["turn_index"])==delay]
+            groups.append(dict(delay=delay,attempts=len(rr),first_round=sum(s["assigned_delay"]==delay for s in current),
                                turns=sum(r["status"]=="completed" for r in rr),failed=sum(r["status"] in ("failed","expired") for r in rr),
                                late=sum(r["server_first_ms"] is not None and r["server_first_ms"]>delay*1000+500 for r in rr),
                                hidden=sum(unpack(r["telemetry_json"]).get("hidden_first") is True for r in rr)))
-        return dict(version=VERSION,groups=groups,usage=usage)
+        return dict(version=VERSION,started=len(current),completed=sum(s["status"]=="completed" for s in current),legacy_sessions=len(sessions)-len(current),groups=groups,usage=usage)
     if kind=="conversation-excel":
         from openpyxl import Workbook
         from openpyxl.styles import Font,PatternFill
         book=Workbook();book.remove(book.active)
-        numeric={"delay_s","turn_index","provider_first_ms","server_first_ms","total_server_ms","prompt_tokens","completion_tokens","client_dom_ms","hidden_ms","visibility_changes","estimate_seconds",*[x[0] for x in D["turn_scales"]+D["overall_scales"]]}
+        numeric={"delay_s","first_delay_s","turn_index","provider_first_ms","server_first_ms","total_server_ms","prompt_tokens","completion_tokens","client_dom_ms","hidden_ms","visibility_changes","estimate_seconds",*[x[0] for x in D["turn_scales"]+D["overall_scales"]]}
         for k,title in (("conversation-sessions","会话与整体评价"),("conversation-turns","对话尝试与逐轮行为")):
             rows=list(csv.reader(io.StringIO(report(conn,k).body.decode("utf-8-sig"))))
             sheet=book.create_sheet(title);sheet.append(rows[0])
@@ -354,21 +384,21 @@ def report(conn,kind,usage=None):
                 sheet.column_dimensions[cell.column_letter].width=42 if cell.column==1 else max(18,len(cell.value)+2)
         output=io.BytesIO();book.save(output)
         return Response(output.getvalue(),media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    output=io.StringIO();writer=csv.writer(output);by_id={s["id"]:s for s in sessions}
+    output=io.StringIO();writer=csv.writer(output)
     if kind=="conversation-sessions":
         scales=[r[0] for r in D["overall_scales"]]
         bg=list(D["background"])
-        writer.writerow(["session_id","version","mode","model","delay_s","status","created_at","completed_at","reasons",*bg,*scales])
+        writer.writerow(["session_id","version","mode","model","first_delay_s","planned_delays_s","status","created_at","completed_at","reasons",*bg,*scales])
         for s in sessions:
             q=unpack(s["survey_json"])
-            writer.writerow([s[k] for k in ("id","study_version","mode","model","assigned_delay","status","created_at","completed_at")]+[";".join(q.get("reasons",[])),*[q.get("background",{}).get(k) for k in bg],*[q.get("ratings",{}).get(k) for k in scales]])
+            writer.writerow([s[k] for k in ("id","study_version","mode","model","assigned_delay")]+[";".join(str(target(s,i)) for i in range(1,MAX_TURNS+1))]+[s[k] for k in ("status","created_at","completed_at")]+[";".join(q.get("reasons",[])),*[q.get("background",{}).get(k) for k in bg],*[q.get("ratings",{}).get(k) for k in scales]])
     elif kind=="conversation-turns":
         fields=["request_id","turn_index","status","created_at","finished_at","provider_first_ms","server_first_ms","total_server_ms","prompt_tokens","completion_tokens","finish_reason"]
         scales=[r[0] for r in D["turn_scales"]]
         writer.writerow(["session_id","version","mode","delay_s",*fields,"client_dom_ms","hidden_ms","initial_hidden","hidden_first","recovered","visibility_changes","primary","activities","engagement","estimate_seconds","estimate_unknown",*scales])
         for r in requests:
             s=by_id[r["session_id"]];t=unpack(r["telemetry_json"]);q=unpack(r["turn_survey_json"])
-            writer.writerow([s["id"],s["study_version"],s["mode"],s["assigned_delay"],*[r[k] for k in fields],t.get("client_ms"),t.get("hidden_ms"),t.get("initial_hidden"),t.get("hidden_first"),t.get("recovered"),len(t["visibility_events"]) if "visibility_events" in t else None,q.get("primary"),";".join(q.get("activities",[])),q.get("engagement"),q.get("estimate_seconds"),q.get("estimate_unknown"),*[q.get("ratings",{}).get(k) for k in scales]])
+            writer.writerow([s["id"],s["study_version"],s["mode"],target(s,r["turn_index"]),*[r[k] for k in fields],t.get("client_ms"),t.get("hidden_ms"),t.get("initial_hidden"),t.get("hidden_first"),t.get("recovered"),len(t["visibility_events"]) if "visibility_events" in t else None,q.get("primary"),";".join(q.get("activities",[])),q.get("engagement"),q.get("estimate_seconds"),q.get("estimate_unknown"),*[q.get("ratings",{}).get(k) for k in scales]])
     else:
         return Response(status_code=404)
     return Response("\ufeff"+output.getvalue(),media_type="text/csv")
