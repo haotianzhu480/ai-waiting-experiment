@@ -32,7 +32,7 @@ def running():
 
 
 def open_view(admin):
-    url = ORIGIN + ("/admin#ticket=" + issue_ticket() if admin else "/")
+    url = ORIGIN + ("/admin#ticket=" + issue_ticket() if admin else "/pilot/")
     webbrowser.open(url)
 
 

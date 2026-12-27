@@ -466,3 +466,12 @@ async def complete(request: Request):
                  json.dumps(body.get("event_log", []), ensure_ascii=False), sid, token),
             )
     return {"ok": True, "session_id": sid}
+
+
+# Isolated waiting-behavior pilot; legacy study routes and tables are unchanged.
+import sys
+if __package__:
+    from . import pilot_v2
+else:
+    import pilot_v2
+pilot_v2.install(sys.modules[__name__])

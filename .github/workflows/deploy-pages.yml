@@ -28,6 +28,7 @@ jobs:
       - name: Validate shared study content and public demo
         run: |
           node scripts/study-content.cjs --check
+          node scripts/pilot-content.cjs --check
           node tests/demo.cjs
       - name: Build public-only artifact
         run: node scripts/build-pages.cjs "$RUNNER_TEMP/public-pages"

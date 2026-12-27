@@ -67,8 +67,8 @@ def build(live, key, admin, data_dir=DATA):
     from backend import main as api
 
     @contextmanager
-    def database():
-        conn = sqlite3.connect(path, factory=LocalConnection)
+    def database(file_path=path):
+        conn = sqlite3.connect(file_path, factory=LocalConnection)
         conn.row_factory = sqlite3.Row
         conn.create_function("NOW", 0, api.utcnow)
         conn.execute("PRAGMA foreign_keys=ON")
@@ -83,7 +83,9 @@ def build(live, key, admin, data_dir=DATA):
         conn.executescript(schema.replace("BIGSERIAL PRIMARY KEY", "INTEGER PRIMARY KEY")
                            .replace("UUID", "TEXT").replace("JSONB", "TEXT").replace("::jsonb", ""))
     api.db = database
+    api.pilot_db = lambda: database(data_dir / 'pilot-v2.sqlite3')
     api.ensure_request_schema()
+    api.pilot_v2.ensure_schema(api)
     if not live:
         api.provider_transport = httpx.MockTransport(sample)
     app = api.app
@@ -106,6 +108,16 @@ def build(live, key, admin, data_dir=DATA):
     def page():
         return FileResponse(ROOT / "index.html")
 
+    @app.get("/pilot/")
+    def pilot_page():
+        return FileResponse(ROOT / "pilot/index.html")
+
+    @app.get("/pilot/{asset}")
+    def pilot_asset(asset: str):
+        if asset not in ("design.js","app.js","style.css"):
+            return Response(status_code=404)
+        return FileResponse(ROOT / "pilot" / asset)
+
     @app.get("/admin")
     def dashboard():
         return FileResponse(ROOT / "admin.html")
@@ -120,16 +132,20 @@ def build(live, key, admin, data_dir=DATA):
         if not secrets.compare_digest(request.headers.get("authorization","").encode(),
                                       ("Bearer " + admin).encode()):
             return Response(status_code=403)
-        if kind == "backup":
+        if kind.startswith("pilot-") and kind != "pilot-backup":
+            with api.pilot_db() as conn:
+                conn.execute("BEGIN")
+                return api.pilot_v2.report(conn,kind)
+        if kind in ("backup","pilot-backup"):
             # The SQLite backup API reads a consistent snapshot, even during writes.
             snapshot = sqlite3.connect(":memory:")
             try:
-                with database() as conn:
+                with (api.pilot_db() if kind == 'pilot-backup' else database()) as conn:
                     conn.backup(snapshot)
                 if snapshot.execute("PRAGMA quick_check").fetchone()[0] != "ok":
                     return Response(status_code=500)
                 return Response(snapshot.serialize(), media_type="application/octet-stream",
-                    headers={"Content-Disposition": f'attachment; filename="{mode}-backup.sqlite3"'})
+                    headers={"Content-Disposition": f'attachment; filename="{("pilot-v2" if kind=="pilot-backup" else mode)}-backup.sqlite3"'})
             finally:
                 snapshot.close()
         with database() as conn:

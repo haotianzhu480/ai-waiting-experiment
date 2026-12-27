@@ -8,6 +8,17 @@ on:
   workflow_dispatch:
 
 jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install --no-save --no-package-lock playwright@1.62.1
+      - run: npx playwright install chromium --with-deps
+      - run: node tests/pilot_browser.cjs
   desktop:
     runs-on: windows-latest
     timeout-minutes: 6
@@ -52,6 +63,7 @@ jobs:
       - name: Test participant interactions
         run: |
           node scripts/study-content.cjs --check
+          node scripts/pilot-content.cjs --check
           node tests/client.cjs
           node tests/recovery.cjs
           node tests/demo.cjs
@@ -63,6 +75,7 @@ jobs:
           PYTHONPATH=. python tests/local_smoke.py
           PYTHONPATH=. python tests/deepseek_contract.py
           PYTHONPATH=. python tests/request_limits.py
+          PYTHONPATH=. python tests/pilot_v2.py
       - name: Test all six conditions using PostgreSQL and a simulated model
         env:
           DATABASE_URL: postgresql://postgres:ci@127.0.0.1:5432/ai_waiting_ci
@@ -72,6 +85,7 @@ jobs:
           STUDY_ACCESS_CODE: ci-local
         run: |
           PYTHONPATH=. python tests/test_study.py
+          PILOT_TEST_POSTGRES=1 PYTHONPATH=. python tests/pilot_v2.py
           psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -f backend/export.sql > "$RUNNER_TEMP/turns.csv"
           test "$(wc -l < "$RUNNER_TEMP/turns.csv")" = 19
           ! grep -Eq 'session_token|user_prompt|assistant_response' "$RUNNER_TEMP/turns.csv"
