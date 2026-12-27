@@ -39,9 +39,13 @@ SAMPLES = {
 def sample(request):
     data = json.loads(request.content)
     kind, number = request.headers["X-Pilot-Task"].split("/")
-    text = SAMPLES[kind][int(number) - 1]
-    if len(data["messages"]) > 2:
-        text = "这是模拟追问示例，未调用真实模型。可根据以下内容继续调整：\n" + text
+    if kind == "conversation":
+        from backend import main as api
+        text = api.conversation.D["mock_replies"][int(number)-1]
+    else:
+        text = SAMPLES[kind][int(number) - 1]
+        if len(data["messages"]) > 2:
+            text = "这是模拟追问示例，未调用真实模型。可根据以下内容继续调整：\n" + text
     chunks = [json.dumps({"choices": [{"delta": {"content": text[i:i+5]}}]})
               for i in range(0, len(text), 5)]
     return httpx.Response(200, text="".join("data: " + c + "\n\n" for c in chunks + ["[DONE]"]))
@@ -83,6 +87,7 @@ def build(live, key, admin, data_dir=DATA):
         conn.executescript(schema.replace("BIGSERIAL PRIMARY KEY", "INTEGER PRIMARY KEY")
                            .replace("UUID", "TEXT").replace("JSONB", "TEXT").replace("::jsonb", ""))
     api.db = database
+    api.RUN_MODE = 'live' if live else 'mock'
     api.pilot_db = lambda: database(data_dir / 'pilot-v2.sqlite3')
     api.ensure_request_schema()
     api.pilot_v2.ensure_schema(api)
@@ -108,6 +113,16 @@ def build(live, key, admin, data_dir=DATA):
     def page():
         return FileResponse(ROOT / "index.html")
 
+    @app.get("/conversation/")
+    def conversation_page():
+        return FileResponse(ROOT / "conversation/index.html")
+
+    @app.get("/conversation/{asset}")
+    def conversation_asset(asset: str):
+        if asset not in ("design.js","app.js","style.css"):
+            return Response(status_code=404)
+        return FileResponse(ROOT / "conversation" / asset)
+
     @app.get("/pilot/")
     def pilot_page():
         return FileResponse(ROOT / "pilot/index.html")
@@ -132,6 +147,10 @@ def build(live, key, admin, data_dir=DATA):
         if not secrets.compare_digest(request.headers.get("authorization","").encode(),
                                       ("Bearer " + admin).encode()):
             return Response(status_code=403)
+        if kind.startswith("conversation-"):
+            with database() as conn:
+                conn.execute("BEGIN")
+                return api.conversation.report(conn,kind,api.usage(conn) if kind=="conversation-summary" else None)
         if kind.startswith("pilot-") and kind != "pilot-backup":
             with api.pilot_db() as conn:
                 conn.execute("BEGIN")

@@ -168,3 +168,7 @@ docker compose exec -T db pg_dump -U study ai_waiting > backup.sql
 ## 2.0 预实验部署
 
 同一后端自动创建 waiting_pilot_sessions 和 waiting_pilot_trials。正式参与入口 /pilot/ 使用同一 config.js 和参与码。演示入口 /pilot/?demo=1 不连接后端。2.0 预设材料不调用外部模型，保留原版真实模型功能和数据库。正式招募之前必须先完成伦理说明、任务与时长预试、数据处理及功效分析。
+
+## 3.0 真实多轮对话
+
+模型与1.4共用后台环境变量、限流及密钥。新版路由 /conversation/*，公开页面 /conversation/，不配置正式 API 地址时仅可用 /conversation/?demo=1 不联网模拟演示。真实模型的首段时间可能超过设定时长，须进行大陆网络真实设备预试并在分析中标记。

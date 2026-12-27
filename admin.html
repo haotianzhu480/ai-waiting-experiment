@@ -21,7 +21,8 @@ table{width:100%;border-collapse:collapse;margin:8px 0;white-space:nowrap}td,th{
 <div hidden id="board">
 <div class="bar"><div id="stats"></div><div class="actions"><button class="secondary" onclick="refresh()">刷新</button> <button class="secondary" onclick="location.reload()">锁定</button></div></div>
 <small id="stamp"></small>
-<div class="panel"><div class="bar"><h2>2.0 等待行为预实验</h2><a href="/pilot/" target="_blank" rel="noopener">打开新版实验</a></div><p>标准化回复 · 两种任务交叉分配 · 独立数据表。以下统计与旧版筛选无关。</p><div class="scroll"><table><thead><tr><th>等待组</th><th>开始</th><th>完成</th><th>已记录任务</th><th>回复时页面隐藏</th><th>恢复请求</th><th>服务端偏差 &gt;500ms</th></tr></thead><tbody id="pilot-rows"></tbody></table></div><div class="actions"><button onclick="download('pilot-excel')">2.0 导出 Excel</button><button class="secondary" onclick="download('pilot-sessions')">2.0 会话 CSV</button><button class="secondary" onclick="download('pilot-trials')">2.0 任务与反馈 CSV</button><button class="secondary" onclick="download('pilot-backup')">2.0 数据库备份</button></div><small>新版使用独立本机数据库，不受原版模型模式或筛选影响。页面隐藏不能说明参与者具体做了什么。</small></div>
+<div class="panel"><div class="bar"><h2>3.0 连续 AI 对话实验</h2><a href="/conversation/" target="_blank" rel="noopener">打开实验</a></div><p id="conversation-mode"></p><div class="actions"><button id="model-config" class="secondary" hidden onclick="$('controls').open=true;$('controls').scrollIntoView({behavior:'smooth'});$('apiKey').focus()">配置或切换 DeepSeek</button><button onclick="download('conversation-excel')">3.0 导出 Excel</button><button class="secondary" onclick="download('conversation-turns')">逐轮 CSV</button><button class="secondary" onclick="download('conversation-sessions')">会话 CSV</button><button class="secondary" onclick="download('backup')">当前模式完整备份</button></div><div class="scroll"><table><thead><tr><th>等待组</th><th>开始</th><th>完成</th><th>回复轮次</th><th>失败尝试</th><th>隐藏首段</th><th>延迟偏差 &gt;500ms</th></tr></thead><tbody id="conversation-rows"></tbody></table></div><small>模型模式分别存放；3.0 和 1.4 使用独立数据表，共享当前模式数据库及调用额度。旧版数据仍在下方。完整备份包含对话原文，勿公开分享。</small></div>
+<details class="panel"><summary>查看 2.0 与 1.4 历史实验记录</summary><div class="panel"><div class="bar"><h2>2.0 等待行为预实验</h2><a href="/pilot/" target="_blank" rel="noopener">打开新版实验</a></div><p>标准化回复 · 两种任务交叉分配 · 独立数据表。以下统计与旧版筛选无关。</p><div class="scroll"><table><thead><tr><th>等待组</th><th>开始</th><th>完成</th><th>已记录任务</th><th>回复时页面隐藏</th><th>恢复请求</th><th>服务端偏差 &gt;500ms</th></tr></thead><tbody id="pilot-rows"></tbody></table></div><div class="actions"><button onclick="download('pilot-excel')">2.0 导出 Excel</button><button class="secondary" onclick="download('pilot-sessions')">2.0 会话 CSV</button><button class="secondary" onclick="download('pilot-trials')">2.0 任务与反馈 CSV</button><button class="secondary" onclick="download('pilot-backup')">2.0 数据库备份</button></div><small>新版使用独立本机数据库，不受原版模型模式或筛选影响。页面隐藏不能说明参与者具体做了什么。</small></div>
 <div class="panel"><h2>1.4 原版实验记录</h2>
 <div class="filters">
 <label>实验条件<select id="group"><option value="">全部</option><option value="creation-2">创作 · 2 秒</option><option value="creation-9">创作 · 9 秒</option><option value="creation-20">创作 · 20 秒</option><option value="advice-2">建议 · 2 秒</option><option value="advice-9">建议 · 9 秒</option><option value="advice-20">建议 · 20 秒</option></select></label>
@@ -34,7 +35,7 @@ table{width:100%;border-collapse:collapse;margin:8px 0;white-space:nowrap}td,th{
 <div class="panel"><h2>调用额度与数据质量</h2><p id="calls"></p><p id="quality"></p><small>额度按 UTC 日期统计，包含失败尝试与旧版已保存轮次，不受筛选影响。尝试次数不等于金额。质量检查仅提示复核，不自动排除样本；未完成会话的客户端事件可能尚未提交。</small></div><div class="panel"><h2>最近会话</h2><div class="scroll"><table><thead><tr><th>会话编号</th><th>版本</th><th>条件</th><th>状态</th><th>保存轮次</th><th>开始时间</th></tr></thead><tbody id="recent"></tbody></table></div><small>最多显示最近 100 条记录，不展示对话原文。未完成不等于当前仍在线。</small></div>
 <div class="panel"><h2>数据下载与备份</h2><div class="actions"><button onclick="download('excel')">导出 Excel</button><button class="secondary" onclick="download('sessions')">会话 CSV</button><button class="secondary" onclick="download('turns')">计时 CSV</button><button class="secondary" onclick="download('quality')">质量检查 CSV</button><button class="secondary" onclick="download('backup')">下载完整数据库备份</button></div>
 <p>Excel 和 CSV 省略会话令牌、对话原文及开放题原文。完整备份包含当前模式全部原始数据，不受筛选限制，不含 API 密钥，文件未加密。应保存到安全位置，勿上传公开仓库或直接分享。</p></div>
-<details hidden id="controls"><summary>模式与本机设置</summary>
+</details><details class="panel" hidden id="controls"><summary>模式与本机设置</summary>
 <p>切换前请先完成当前实验。设置后服务将停止，下次双击图标会使用新模式。真实对话会传给 DeepSeek 并按用量收费。</p>
 <input type="password" autocomplete="off" id="apiKey" placeholder="首次启用或更换时填写 API Key">
 <button onclick="control('deepseek')">保存并启用 DeepSeek</button>
@@ -52,7 +53,7 @@ function filters(){
  return q.toString();
 }
 async function read(kind){
- const query=kind==="backup"||kind.startsWith("pilot-")?"":filters();
+ const query=kind==="backup"||kind.startsWith("pilot-")||kind.startsWith("conversation-")?"":filters();
  const r=await fetch("/research/"+kind+(query?"?"+query:""),{headers:{Authorization:"Bearer "+token}});
  if(!r.ok)throw Error(r.status===403?"登录已失效，请重新打开研究者后台。":"读取数据失败，请稍后重试。");
  return r;
@@ -81,6 +82,10 @@ async function refresh(){
  $("stamp").textContent="最近更新 "+new Date().toLocaleTimeString()+" · 登录期间每 30 秒刷新";
  const groups=$("group-rows");groups.replaceChildren();
  for(const g of d.groups)row(groups,[label(g.name),g.started,g.completed,g.started?Math.round(100*g.completed/g.started)+"%":"—",g.mean_ms??"—",g.late_turns]);
+ const conversation=await (await read("conversation-summary")).json();
+ $("conversation-mode").textContent=(mode==="demo"?"当前：模拟回复（不耗 API）":"当前：真实 DeepSeek（按平台用量计费）")+" · 今日全局尝试 "+conversation.usage.attempts+" / "+conversation.usage.daily_limit;
+ $("model-config").hidden=!d.desktop;
+ const cr=$("conversation-rows");cr.replaceChildren();for(const g of conversation.groups)row(cr,[g.delay+" 秒",g.started,g.completed,g.turns,g.failed,g.hidden,g.late]);
  const pilot=await (await read("pilot-summary")).json();
  const pr=$("pilot-rows");pr.replaceChildren();
  for(const g of pilot.groups)row(pr,[g.delay+" 秒",g.started,g.completed,g.saved,g.hidden,g.recovered,g.late]);

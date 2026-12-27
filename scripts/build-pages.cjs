@@ -5,7 +5,7 @@ assert.notEqual(output,root);
 fs.mkdirSync(output,{recursive:true});
 // Require a fresh output directory so unlisted files cannot survive from older builds.
 assert.equal(fs.readdirSync(output).length,0,"Use an empty output directory");
-const publicFiles=["index.html","config.js","demo/index.html","pilot/index.html","pilot/style.css","pilot/design.js","pilot/app.js"];
+const publicFiles=["index.html","config.js","demo/index.html","pilot/index.html","pilot/style.css","pilot/design.js","pilot/app.js","conversation/index.html","conversation/style.css","conversation/design.js","conversation/app.js"];
 for(const name of publicFiles){
  const dest=path.join(output,name);fs.mkdirSync(path.dirname(dest),{recursive:true});fs.copyFileSync(path.join(root,name),dest);
 }
