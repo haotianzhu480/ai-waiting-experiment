@@ -8,18 +8,71 @@ on:
   workflow_dispatch:
 
 jobs:
+  desktop:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r backend/requirements.txt openpyxl==3.1.5
+      - name: Verify Windows shortcuts, local HTTP login and encrypted settings
+        run: |
+          python install_desktop.py
+          $env:PYTHONPATH = "$pwd"
+          python tests/windows_desktop.py
   validate:
     runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: ai_waiting_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ai_waiting_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Install backend dependencies
-        run: pip install -r backend/requirements.txt
+        run: pip install -r backend/requirements.txt openpyxl==3.1.5
       - name: Check Python syntax
-        run: python -m py_compile backend/main.py
+        run: python -m py_compile backend/main.py desktop.pyw desktop_support.py install_desktop.py
       - name: Validate Docker Compose configuration
         run: |
           cp .env.example .env
           docker compose config -q
+      - name: Test participant interactions
+        run: |
+          node scripts/study-content.cjs --check
+          node tests/client.cjs
+          node tests/recovery.cjs
+          node tests/demo.cjs
+          node scripts/build-pages.cjs "$RUNNER_TEMP/public-pages"
+          test ! -e "$RUNNER_TEMP/public-pages/admin.html"
+          test ! -e "$RUNNER_TEMP/public-pages/backend"
+      - name: Test local SQLite pilot and exports
+        run: |
+          PYTHONPATH=. python tests/local_smoke.py
+          PYTHONPATH=. python tests/deepseek_contract.py
+      - name: Test all six conditions using PostgreSQL and a simulated model
+        env:
+          DATABASE_URL: postgresql://postgres:ci@127.0.0.1:5432/ai_waiting_ci
+          LLM_API_KEY: ci-mock
+          LLM_MODEL: ci-mock
+          LLM_BASE_URL: https://example.invalid/v1
+          STUDY_ACCESS_CODE: ci-local
+        run: |
+          PYTHONPATH=. python tests/test_study.py
+          psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -f backend/export.sql > "$RUNNER_TEMP/turns.csv"
+          test "$(wc -l < "$RUNNER_TEMP/turns.csv")" = 19
+          ! grep -Eq 'session_token|user_prompt|assistant_response' "$RUNNER_TEMP/turns.csv"
+          psql "$DATABASE_URL" -X -q -v ON_ERROR_STOP=1 -f backend/export_sessions.sql > "$RUNNER_TEMP/sessions.csv"
+          test "$(wc -l < "$RUNNER_TEMP/sessions.csv")" = 7

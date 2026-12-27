@@ -1,48 +1,39 @@
-# AI 等待体验研究｜远程线上实验版
+# AI 等待体验研究
 
-本项目采用 **GitHub Pages 前端 + Python FastAPI 后端 + PostgreSQL 数据库**。不再要求使用 Supabase 或 Cloudflare。
+[在线演示（不保存作答）](https://haotianzhu480.github.io/ai-waiting-experiment/demo/) · [正式实验入口](https://haotianzhu480.github.io/ai-waiting-experiment/)
 
-## 实验设计
-- 2 × 3 被试间设计：Creation / Advice × 首个文本增量延迟 2 / 9 / 20 秒。
-- 每位参与者由服务器按六个条件的当前人数最少原则分配，在同一任务类型下完成三个任务。
-- 服务端从收到聊天请求开始计时；模型提前生成时缓冲至目标延迟，模型更慢时按实际首个文本增量时间发送。
-- 每轮 prompt、AI 回复、服务端首文本时间和总耗时保存到 PostgreSQL；完成后保存任务答案、问卷和事件日志。
-- LLM API 密钥只保存在服务器环境变量，不进入网页或 GitHub。
+一个用于真实 AI 等待体验研究的项目，包含公开演示、本机预实验和待部署的线上正式实验。GitHub 是唯一的源码版本来源。
 
-## 目录
-- `index.html`：参与者实验网页
-- `config.js`：研究者配置后端 HTTPS API 地址
-- `backend/main.py`：FastAPI 接口
-- `backend/schema.sql`：PostgreSQL 数据表
-- `backend/requirements.txt`：Python 依赖
-- `backend/Dockerfile`：后端容器构建文件
-- `docker-compose.yml`：后端与 PostgreSQL 部署
-- `Caddyfile`：HTTPS 反向代理配置
-- `DEPLOY_GUIDE_中文.md`：部署步骤
+## 三种使用方式
 
-## 重要配置
-服务器需要配置：
-- `DATABASE_URL`：PostgreSQL 连接字符串
-- `LLM_API_KEY`：所选模型服务商 API 密钥
-- `LLM_BASE_URL`：兼容 OpenAI Chat Completions 的 API 根地址，默认 `https://api.openai.com/v1`
-- `LLM_MODEL`：固定模型名称
-- `STUDY_ACCESS_CODE`：参与码
-- `ALLOWED_ORIGINS`：允许访问 API 的前端来源
+| 方式 | 模型 | 数据 | 入口 |
+|---|---|---|---|
+| 在线演示 | 固定回复 | 不上传、不保存作答 | /demo/ |
+| 本机预实验 | 固定回复或 DeepSeek | 本机独立 SQLite | setup.cmd 或 start.cmd |
+| 正式实验 | 配置的 AI API | PostgreSQL | 根网页；需配置 HTTPS API |
 
-可使用支持 OpenAI 兼容 Chat Completions 接口的模型服务商。正式研究必须固定供应商、模型名称和关键参数；不要在实验中途随意切换模型。
+详见 [本机使用说明](LOCAL.md) 和 [远程部署指南](DEPLOY_GUIDE_中文.md)。
 
-## 方法学限制
-- 当前条件分配为近似均衡随机分配，不是严格区组随机化；并发分配使用 PostgreSQL advisory lock 避免明显竞争。
-- 首文本延迟以服务器收到请求到首个文本 delta 发出为准，不等同于参与者点击到浏览器显示的端到端延迟。
-- 流式 delta 不保证对应单个 tokenizer token；当前后续 delta 约 40ms 节流，不等于严格 tokenizer 级 25 tokens/s。
-- 前端记录浏览器观察到首文本时间；服务器记录其自身时间。两种时间口径应分开分析。
-- 当前没有研究者管理后台；可通过数据库管理工具导出数据。正式上线前应限制数据库网络访问、配置备份和访问权限。
-- 正式招募前完成导师 / 机构伦理审批、知情同意、数据保留计划、预算和速率限制，并开展 pilot。
+## 源码组织
 
-## 本地开发
-1. 安装 Python 3.12 和 PostgreSQL。
-2. 在 PostgreSQL 创建数据库并执行 `backend/schema.sql`。
-3. 设置环境变量后运行：
-   `pip install -r backend/requirements.txt`
-   `uvicorn backend.main:app --host 127.0.0.1 --port 8000`
-4. 在 `config.js` 设置本地 API 地址（仅本机测试时可用）。
+- study-content.json — 两类任务和十项量表的唯一编辑入口。修改后运行 node scripts/study-content.cjs，并检查后端 SCALES 一致性。
+- index.html、demo/index.html — 正式/本机参与者网页以及在线演示网页。
+- config.js — 公开的后端 HTTPS 入口，只放地址，不放密钥。
+- backend/main.py、schema.sql — 服务端实验规则、流式回复、数据保存和建表逻辑。
+- local.py、desktop.pyw、desktop_support.py、admin.html — 本机运行和研究者工具。
+- setup.cmd、start.cmd — Windows 启动脚本。
+- scripts/build-pages.cjs — 只打包公开网页，排除本机后台、数据库、测试和密钥文件。
+- tests/ — 自动化测试。
+- .github/workflows/ — GitHub Actions 测试和发布。
+
+## 版本管理
+
+开发分支提交改动，经自动化测试和合并后进入 main。GitHub Pages 从 main 的公开构建产物发布，固定的 /demo/ 地址继续使用。
+本机已安装的文件是部署副本。不要直接在本机数据目录内提交 Git。更新程序时要保留 .local-study/、.runtime/、.venv/ 以及现有桌面图标所在目录；本机数据不得提交到公开仓库。
+
+## 技术状态与限制
+
+线上 API 地址尚未配置。本机支持同一标签页刷新后恢复已确认进度和表单，临时进度仅在会话存储内，提交或主动退出时清除。若浏览器清除标签页数据，未提交的内容无法恢复；数据库中已确认保存的对话仍在。未确认请求不会自动重发，手动重试时可能产生额外记录，需要分析时核对。
+正式研究仍需核实真实模型和浏览器计时、数据保留期限与伦理安排、预算限流、备份恢复及网络设备兼容性。
+
+保留原 2 × 3 设计（两类任务 × 2/9/20 秒），每次完成三个任务。首文本服务端计时并非用户实际阅读时间，后续分段延迟不等于精确 tokenizer 速度。同一人重新开始可能产生不同会话，完成率需要按版本与条件统计。

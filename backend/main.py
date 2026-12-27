@@ -17,7 +17,7 @@ DATABASE_URL = os.environ["DATABASE_URL"]
 LLM_API_KEY = os.environ["LLM_API_KEY"]
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "https://api.openai.com/v1").rstrip("/")
 LLM_MODEL = os.environ["LLM_MODEL"]
-STUDY_ACCESS_CODE = os.getenv("STUDY_ACCESS_CODE", "")
+STUDY_ACCESS_CODE = os.getenv("STUDY_ACCESS_CODE", "").strip()
 ALLOWED_ORIGINS = [x.strip() for x in os.getenv(
     "ALLOWED_ORIGINS", "https://haotianzhu480.github.io"
 ).split(",") if x.strip()]
@@ -43,6 +43,9 @@ CONDITIONS = [
 def utcnow() -> str:
     return datetime.now(timezone.utc).isoformat()
 
+provider_transport = None
+
+
 def db():
     return psycopg.connect(DATABASE_URL, row_factory=dict_row)
 
@@ -65,7 +68,10 @@ def session_for(conn, sid: str, token: str):
 def health():
     try:
         with db() as conn:
-            conn.execute("SELECT 1")
+            conn.execute("SELECT id, survey_json, event_log_json FROM experiment_sessions LIMIT 0")
+            conn.execute("SELECT id, first_token_server_ms FROM experiment_chat_turns LIMIT 0")
+        if not all((STUDY_ACCESS_CODE, LLM_API_KEY.strip(), LLM_MODEL.strip(), ALLOWED_ORIGINS)):
+            return error("服务配置未完成。", 503)
         return {"ok": True, "service": "ai-waiting-experiment"}
     except Exception:
         return JSONResponse({"ok": False}, status_code=503)
@@ -73,9 +79,13 @@ def health():
 @app.post("/start")
 async def start(request: Request):
     body = await request.json()
+    if not isinstance(body, dict):
+        return error("请求格式有误。")
     if body.get("consent") is not True or body.get("age_confirmed") is not True:
         return error("请先确认年龄及知情同意。")
-    if STUDY_ACCESS_CODE and body.get("access_code", "") != STUDY_ACCESS_CODE:
+    if not STUDY_ACCESS_CODE:
+        return error("研究者尚未配置参与码。", 503)
+    if body.get("access_code", "") != STUDY_ACCESS_CODE:
         return error("参与码不正确。", 403)
 
     # Serialize allocation to avoid simultaneous participants being assigned
@@ -108,10 +118,31 @@ async def start(request: Request):
         "delay_seconds": chosen["delay_seconds"],
     }
 
+@app.post("/resume")
+async def resume(request: Request):
+    body = await request.json()
+    if not isinstance(body, dict):
+        return error("请求格式有误。")
+    sid, token = body.get("session_id"), body.get("session_token")
+    with db() as conn:
+        session = session_for(conn, sid, token)
+        if not session:
+            return error("无法恢复此会话。", 403)
+        turns = conn.execute(
+            "SELECT task_index, user_prompt, assistant_response FROM experiment_chat_turns "
+            "WHERE session_id=%s ORDER BY id",
+            (sid,),
+        ).fetchall()
+    return {"status": session["status"], "task_type": session["task_type"],
+            "delay_seconds": session["delay_seconds"], "turns": [dict(row) for row in turns]}
+
+
 @app.post("/chat")
 async def chat(request: Request):
     request_started = time.monotonic()
     body = await request.json()
+    if not isinstance(body, dict):
+        return error("请求格式有误。")
     sid, token = body.get("session_id"), body.get("session_token")
     with db() as conn:
         session = session_for(conn, sid, token)
@@ -125,7 +156,7 @@ async def chat(request: Request):
     if not isinstance(prompt, str) or not prompt.strip() or len(prompt) > 4000:
         return error("提示词不能为空且不能超过4000字符。")
     task_index = body.get("task_index")
-    if task_index not in (1, 2, 3):
+    if type(task_index) is not int or task_index not in (1, 2, 3):
         return error("任务序号无效。")
     if count >= 30:
         return error("本次实验已达到30轮上限。", 429)
@@ -146,35 +177,46 @@ async def chat(request: Request):
     messages = [{"role": "system", "content": instructions}, *safe_history,
                 {"role": "user", "content": prompt.strip()}]
     headers = {"Authorization": f"Bearer {LLM_API_KEY}", "Content-Type": "application/json"}
+    if provider_transport is not None:
+        headers["X-Pilot-Task"] = f"{session['task_type']}/{task_index}"
     payload = {"model": LLM_MODEL, "messages": messages, "stream": True,
                "temperature": 0.7, "max_tokens": 1200}
+
+    if LLM_BASE_URL in ("https://api.deepseek.com", "https://api.deepseek.com/v1"):
+        payload["thinking"] = {"type": "disabled"}
 
     async def generate():
         answer = []
         first_ms = None
         first_sent = False
+        stream_done = False
         try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=20.0)) as client:
+            async with httpx.AsyncClient(transport=provider_transport, timeout=httpx.Timeout(120.0, connect=20.0)) as client:
                 async with client.stream(
                     "POST", f"{LLM_BASE_URL}/chat/completions",
                     headers=headers, json=payload
                 ) as upstream:
                     if upstream.status_code >= 400:
-                        detail = (await upstream.aread()).decode("utf-8", "replace")
+                        print("LLM provider status:", upstream.status_code)
                         yield json.dumps({"type": "error", "message": "AI 服务暂时不可用，请联系研究者。" }, ensure_ascii=False) + "\n"
-                        print("LLM provider error:", upstream.status_code, detail[:500])
                         return
                     async for line in upstream.aiter_lines():
                         if not line.startswith("data:"):
                             continue
                         raw = line[5:].strip()
                         if raw == "[DONE]":
+                            stream_done = True
                             break
+                        event = None
                         try:
                             event = json.loads(raw)
+                            if isinstance(event, dict) and event.get("error"):
+                                raise RuntimeError("Upstream error")
                             delta = event.get("choices", [{}])[0].get("delta", {}).get("content")
-                        except (ValueError, IndexError, AttributeError):
-                            continue
+                        except (ValueError, IndexError, AttributeError, TypeError):
+                            if isinstance(event, dict) and event.get("choices") == []:
+                                continue
+                            raise
                         if not isinstance(delta, str) or not delta:
                             continue
                         if not first_sent:
@@ -194,6 +236,8 @@ async def chat(request: Request):
                         answer.append(delta)
                         yield json.dumps({"type": "delta", "delta": delta}, ensure_ascii=False) + "\n"
 
+            if not stream_done:
+                raise RuntimeError("Incomplete provider stream")
             full_answer = "".join(answer)
             if not full_answer.strip():
                 yield json.dumps({"type": "error", "message": "模型未返回文本，请重试。"}, ensure_ascii=False) + "\n"
@@ -210,33 +254,61 @@ async def chat(request: Request):
             yield json.dumps({"type": "done", "server_total_ms": total_ms,
                               "first_token_server_ms": first_ms}) + "\n"
         except Exception as exc:
-            print("chat stream error:", repr(exc))
+            print("chat stream error:", type(exc).__name__)
             yield json.dumps({"type": "error", "message": "连接中断或服务异常，请重试。"}, ensure_ascii=False) + "\n"
 
     return StreamingResponse(generate(), media_type="application/x-ndjson",
                              headers={"Cache-Control": "no-cache, no-transform",
                                       "X-Accel-Buffering": "no"})
 
+SCALES = (
+    "perceived_wait", "time_passed", "uncertainty", "boredom", "anxiety",
+    "annoyance", "pleasantness", "thoughtful", "useful", "satisfaction",
+)
+
+
+def valid_submission(body):
+    survey, tasks = body.get("survey"), body.get("task_records")
+    if not isinstance(survey, dict) or not isinstance(tasks, list) or len(tasks) != 3:
+        return False
+    if not isinstance(body.get("event_log", []), list):
+        return False
+    if any(type(survey.get(k)) is not int or not 1 <= survey[k] <= 7 for k in SCALES):
+        return False
+    for i, task in enumerate(tasks, 1):
+        if not isinstance(task, dict) or type(task.get("task_index")) is not int or task["task_index"] != i:
+            return False
+        answer = task.get("final_answer")
+        if not isinstance(answer, str) or not answer.strip():
+            return False
+    return True
+
+
 @app.post("/complete")
 async def complete(request: Request):
     body = await request.json()
+    if not isinstance(body, dict) or not valid_submission(body):
+        return error("请完成三个任务，并检查全部量表题。")
     sid, token = body.get("session_id"), body.get("session_token")
-    if not isinstance(body.get("survey"), dict) or not isinstance(body.get("task_records"), list) or len(body["task_records"]) != 3:
-        return error("问卷或任务记录不完整。")
     with db() as conn:
         session = session_for(conn, sid, token)
-        if not session or session["status"] != "started":
-            return error("实验会话无效或已提交。", 403)
-        result = conn.execute(
-            """UPDATE experiment_sessions
-            SET survey_json=%s, task_records_json=%s, event_log_json=%s,
-                completed_at=%s, status='completed'
-            WHERE id=%s AND session_token=%s AND status='started'""",
-            (json.dumps(body["survey"], ensure_ascii=False),
-             json.dumps(body["task_records"], ensure_ascii=False),
-             json.dumps(body.get("event_log", []), ensure_ascii=False),
-             body.get("completed_at") or utcnow(), sid, token),
-        )
-        if result.rowcount != 1:
-            return error("提交失败，请联系研究者。", 409)
+        if not session:
+            return error("实验会话无效。", 403)
+        # Retrying after a lost HTTP response must not overwrite a completed record.
+        if session["status"] == "started":
+            count = conn.execute(
+                "SELECT COUNT(DISTINCT task_index) AS n FROM experiment_chat_turns WHERE session_id=%s",
+                (sid,),
+            ).fetchone()["n"]
+            if count != 3:
+                return error("仍有任务缺少已保存的 AI 回复。", 409)
+            conn.execute(
+                """UPDATE experiment_sessions
+                SET survey_json=%s, task_records_json=%s, event_log_json=%s,
+                    completed_at=NOW(), status='completed'
+                WHERE id=%s AND session_token=%s AND status='started'""",
+                (json.dumps(body["survey"], ensure_ascii=False),
+                 json.dumps(body["task_records"], ensure_ascii=False),
+                 json.dumps(body.get("event_log", []), ensure_ascii=False), sid, token),
+            )
     return {"ok": True, "session_id": sid}

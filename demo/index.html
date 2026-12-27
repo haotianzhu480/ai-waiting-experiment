@@ -40,17 +40,9 @@ button{background:#096557;color:white;padding:11px 26px;border:0;border-radius:1
 <section id="done" class="card hidden"><h1>演示完成</h1><p>你已体验三个任务和问卷。没有上传或保存你的回答。</p><p id="receipt" class="task"></p><div id="tools"><button id="restart">重新体验</button><button class="minor" id="share">复制演示链接</button></div><p id="copied" role="status"></p></section></main>
 <script>
 "use strict";
-const tasks={
-creation:[
-["活动口号创作","为高校绿色生活周创作5条简短口号，并说明最有传播潜力的一条。"],
-["头脑风暴","为预算有限的小型社区书店提出6个吸引年轻人的低成本活动点子，并选出2个优先方案。"],
-["文章补全","续写一段关于搬到新城市、逐渐建立日常归属感的短文，补充约120—180字的结尾，语气平实温和。"]
-],
-advice:[
-["专注策略建议","为远程办公时容易被社交媒体、即时消息和家务打断的同事制定具体可执行的专注策略，并说明如何开始。"],
-["职业选择备忘录","帮一位同时获得内部晋升和外部新工作 offer 的朋友梳理决策因素。外部薪酬更高但通勤更长、团队文化未知；内部机会稳定但职责变化有限。"],
-["给朋友的回信","写一封真诚、支持但不盲目鼓励的回信，回应一位想辞职成为全职艺术家、但收入不稳定且担心家人反对的朋友。"]
-]};
+// BEGIN GENERATED TASKS
+const tasks={"creation":[["活动口号创作","为高校绿色生活周创作5条简短口号，并说明最有传播潜力的一条。"],["头脑风暴","为预算有限的小型社区书店提出6个吸引年轻人的低成本活动点子，并选出2个优先方案。"],["文章补全","续写一段关于搬到新城市、逐渐建立日常归属感的短文，补充约120—180字的结尾，语气平实温和。"]],"advice":[["专注策略建议","为远程办公时容易被社交媒体、即时消息和家务打断的同事制定具体可执行的专注策略，并说明如何开始。"],["职业选择备忘录","帮一位同时获得内部晋升和外部新工作 offer 的朋友梳理决策因素。外部薪酬更高但通勤更长、团队文化未知；内部机会稳定但职责变化有限。"],["给朋友的回信","写一封真诚、支持但不盲目鼓励的回信，回应一位想辞职成为全职艺术家、但收入不稳定且担心家人反对的朋友。"]]};
+// END GENERATED TASKS
 
 const replies={
   "creation": [
@@ -133,7 +125,9 @@ $("finish").onclick=()=>{
  $("answer").value="";$("chat").innerHTML="";$("prompt").value="";
  if(++index<3)render();else buildSurvey();
 };
+// BEGIN GENERATED SCALES
 const qids=["perceived_wait","time_passed","uncertainty","boredom","anxiety","annoyance","pleasantness","thoughtful","useful","satisfaction"],qlabs=["整体而言，你觉得刚才 AI 回复时的等待有多长？","等待时，你觉得时间过得有多快？","等待过程中，我不确定 AI 何时会开始回复。","等待过程中，我感到无聊。","等待过程中，我感到焦虑或着急。","等待过程中，我感到烦躁。","整体而言，这段等待体验是愉悦的。","我认为 AI 的延迟意味着它正在更认真地思考。","我认为 AI 给出的回复是有用的。","我对这次 AI 交互总体感到满意。"];
+// END GENERATED SCALES
 function buildSurvey(){$("qs").innerHTML="";qids.forEach((id,i)=>{let d=document.createElement("div");d.innerHTML="<p>"+(i+1)+". "+qlabs[i]+"</p>";let row=document.createElement("div");row.className="scale";for(let n=1;n<=7;n++){let l=document.createElement("label");l.innerHTML='<input type="radio" name="'+id+'" value="'+n+'">'+n;row.append(l)}d.append(row);const ends=document.createElement("small");ends.className="bar";ends.innerHTML=i===0?"<span>很短</span><span>很长</span>":i===1?"<span>很慢</span><span>很快</span>":"<span>非常不同意</span><span>非常同意</span>";d.append(ends);$("qs").append(d)});show("survey")}
 
 $("submit").onclick=()=>{

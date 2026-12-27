@@ -5,3 +5,12 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+exports/
+*.dump
+
+.local-study/
+*.sqlite3*
+.runtime/
+
+.pages-build/
+.local-source-version.json
