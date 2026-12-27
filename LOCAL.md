@@ -52,6 +52,6 @@ python local.py
 
 桌面「AI 实验网页」打开 /pilot/，原版仍在 http://127.0.0.1:8765/。2.0 使用标准化预设回复，不消耗 DeepSeek 额度；2.0 数据集中保存在 .local-study/pilot-v2.sqlite3，不受原版模拟／真实模式切换影响。原研究者后台 /admin 新增 2.0 专区和独立 Excel、CSV（会话／任务与反馈）、新版数据库备份。旧版数据库及备份独立保留。公开演示 /pilot/?demo=1 不上传和集中保存。关闭旧服务后再升级；既有 1.4 记录、设置和快捷方式保留。
 
-## 3.0 多轮对话
+## 3.1 多轮对话
 
-桌面「AI 实验网页」默认打开 /conversation/。先双击「AI 研究者后台」→ 配置或切换 DeepSeek → 真实模式，若曾保存密钥则不必再次输入，服务停止后重新双击实验网页。密钥仍由 Windows 当前账户加密，勿发送到聊天或写入 GitHub。模拟模式不调用真实接口。3.0 记录按模拟 / 真实模式分存在 .local-study/demo.sqlite3 与 .local-study/deepseek.sqlite3 的 conversation_* 新表，后台提供3.0单独 Excel / CSV，完整模式备份同时含1.4与3.0；2.0独立不受影响。正式研究时不要混合模拟与真实数据。
+桌面「AI 实验网页」默认打开 /conversation/。先双击「AI 研究者后台」→ 配置或切换 DeepSeek → 真实模式，若曾保存密钥则不必再次输入，服务停止后重新双击实验网页。密钥仍由 Windows 当前账户加密，勿发送到聊天或写入 GitHub。模拟模式不调用真实接口。3.1 与历史 3.0 记录按模拟 / 真实模式分存在 .local-study/demo.sqlite3 与 .local-study/deepseek.sqlite3 的 conversation_* 新表，后台提供对话 Excel / CSV（按 version 区分 3.0 固定组与 3.1 逐轮随机；勿混合分析），完整模式备份同时含1.4与3.0；2.0独立不受影响。正式研究时不要混合模拟与真实数据。

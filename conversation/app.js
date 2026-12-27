@@ -1,7 +1,7 @@
 (()=>{"use strict";
 const D=window.CONVERSATION_DESIGN,$=id=>document.getElementById(id),demo=new URLSearchParams(location.search).get("demo")==="1",base=(window.API_BASE||"").replace(/\/$/,""),local=!!window.PILOT,live=!demo&&(!local||window.PILOT==="deepseek");
 const KEY="waiting-conversation:"+D.version+":"+base+":"+(window.PILOT||"online");
-let state={startId:null,auth:null,phase:"intro",turns:[],pending:null,input:D.initial_prompt,surveys:{},overall:{reasons:[],ratings:{},background:{},note:""},surveyPage:0},draft=null,busy=false,origin=null,waiting=false,partial="",demoDelay=5;
+let state={startId:null,auth:null,phase:"intro",turns:[],pending:null,input:D.initial_prompt,surveys:{},overall:{reasons:[],ratings:{},background:{},note:""},surveyPage:0},draft=null,busy=false,origin=null,waiting=false,partial="",demoPlan=[];
 function uid(){return crypto.randomUUID?crypto.randomUUID():Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,"0")).join("").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,"$1-$2-$3-$4-$5")}
 function save(){if(!demo)try{sessionStorage.setItem(KEY,JSON.stringify({...state,savedAt:Date.now()}))}catch{}}
 function clear(){if(!demo)try{sessionStorage.removeItem(KEY)}catch{}}
@@ -15,7 +15,7 @@ async function post(route,data,stream=false){
 function show(phase){
  state.phase=phase;for(const [k,id] of [["intro","intro"],["chat","chat-screen"],["survey","survey-screen"],["done","done-screen"]])$(id).hidden=k!==phase;
  $("exit").hidden=phase==="intro"||phase==="done";document.querySelector(".old-link").hidden=phase!=="intro"&&phase!=="done";
- $("header-title").textContent=phase==="chat"?(live?"AI 助手 · DeepSeek":"AI 助手"):phase==="survey"?"体验反馈":phase==="done"?"实验结束":"参与说明";
+ $("header-title").textContent=phase==="chat"?"AI 助手":phase==="survey"?"体验反馈":phase==="done"?"实验结束":"参与说明";
  $("header-sub").textContent=phase==="chat"?"当前对话":phase==="survey"?(state.surveyPage+1)+" / "+(state.turns.length+1):phase==="intro"?"自然对话预实验":"";
  $("sidebar-status").textContent=phase==="intro"?"未开始":phase==="done"?"已完成":phase==="survey"?"填写反馈":"进行中";
 }
@@ -31,7 +31,7 @@ function followScroll(force=false){const el=$("chat-scroll");if(force||el.scroll
 function addUser(prompt){const row=document.createElement("div"),bubble=document.createElement("div");row.className="message-user";bubble.className="bubble";bubble.textContent=prompt;row.append(bubble);$("messages").append(row)}
 function addAI(reply,isWaiting=false,copy=false){
  const row=document.createElement("div"),mark=document.createElement("span"),content=document.createElement("div"),name=document.createElement("div"),body=document.createElement("div");
- row.className="message-ai";mark.className="ai-mark";mark.textContent="✳";mark.setAttribute("aria-hidden","true");name.className="ai-name";name.textContent=live?"DeepSeek":"AI 助手";body.className="ai-text";content.append(name,body);row.append(mark,content);
+ row.className="message-ai";mark.className="ai-mark";mark.textContent="✳";mark.setAttribute("aria-hidden","true");name.className="ai-name";name.textContent="AI 助手";body.className="ai-text";content.append(name,body);row.append(mark,content);
  if(isWaiting){const indicator=document.createElement("span");indicator.className="thinking";indicator.setAttribute("role","status");const dot=document.createElement("span");dot.className="thinking-dot";dot.setAttribute("aria-hidden","true");indicator.append(dot,document.createTextNode("正在思考…"));body.append(indicator)}
  else writeReply(body,reply);
  if(copy){const acts=document.createElement("div"),b=document.createElement("button");acts.className="assistant-actions";b.className="copy-button";b.type="button";b.textContent="复制回复";b.onclick=async()=>{try{await navigator.clipboard.writeText(reply);b.textContent="已复制"}catch{b.textContent="无法复制，请选择文本"}};acts.append(b);content.append(acts)}
@@ -62,7 +62,7 @@ function failMessage(msg){$("chat-error").textContent=msg}
 $("start-form").onsubmit=async e=>{
  e.preventDefault();if(busy)return;busy=true;$("start").disabled=true;$("intro-error").textContent="";state.startId??=uid();save();
  try{
-  let info;if(demo){demoDelay=D.delays[Math.floor(Math.random()*D.delays.length)];info={session_id:"demo",session_token:"demo",turns:[]}}
+  let info;if(demo){demoPlan=[...D.delays];for(let i=demoPlan.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[demoPlan[i],demoPlan[j]]=[demoPlan[j],demoPlan[i]]}while(demoPlan.length<D.max_turns)demoPlan.push(D.delays[Math.floor(Math.random()*D.delays.length)]);info={session_id:"demo",session_token:"demo",turns:[]}}
   else info=await post("start",{study_version:D.version,age_confirmed:true,consent:true,access_code:local?"local":$("code").value.trim(),start_id:state.startId});
   state.auth={session_id:info.session_id,session_token:info.session_token};state.turns=[];state.pending=null;state.input=D.initial_prompt;
   busy=false;renderChat(false);save();
@@ -92,7 +92,7 @@ $("compose").onsubmit=async e=>{
  }
  try{
   if(demo){
-   await new Promise(r=>setTimeout(r,demoDelay*1000));const answer=D.mock_replies[turnIndex-1];for(let i=0;i<answer.length;i+=8){delta(answer.slice(i,i+8));await new Promise(r=>setTimeout(r,28))}done=true;
+   await new Promise(r=>setTimeout(r,demoPlan[turnIndex-1]*1000));const answer=D.mock_replies[turnIndex-1];for(let i=0;i<answer.length;i+=8){delta(answer.slice(i,i+8));await new Promise(r=>setTimeout(r,28))}done=true;
   }else{
    const response=await post("chat",{...auth(),request_id:state.pending.id,prompt},true);
    if(!response.body)throw Error("浏览器不支持流式回复。");
@@ -184,7 +184,7 @@ $("resume").onclick=async()=>{
 function abandon(){if(confirm("退出并清除本标签页暂存？已保存到数据库的记录会保留。")){clear();location.reload()}}
 $("discard").onclick=abandon;$("exit").onclick=abandon;
 $("privacy-mode").textContent=live?"当前使用真实 AI，消息和对话上下文会发送给模型服务商生成回复。模型调用可能产生费用。":"当前使用模拟回复，不调用外部 AI 服务；回复不一定针对你输入的具体问题。";
-$("mode-note").textContent=demo?"公开模拟演示：不上传、不集中保存作答。":local&&live?"本机真实 DeepSeek · 对话数据保存于本机研究数据库。":local?"本机模拟模式 · 不消耗 API 额度。可在研究者后台切换到真实 DeepSeek。":"在线研究模式 · 数据保存在研究数据库。";
+$("mode-note").textContent=demo?"公开模拟演示：不上传、不集中保存作答。":local&&live?"本机真实 AI · 对话数据保存于本机研究数据库。":local?"本机模拟模式 · 不消耗 API 额度。可在研究者后台切换到真实 AI。":"在线研究模式 · 数据保存在研究数据库。";
 if(demo||local){$("code-wrap").hidden=true;$("code").required=false}
 if(!demo&&!base){$("unconfigured").hidden=false;$("start-form").hidden=true}
 if(!demo&&base){draft=load();if(draft?.auth){$("resume-box").hidden=false;$("start-form").hidden=true}else if(draft?.startId)state.startId=draft.startId}

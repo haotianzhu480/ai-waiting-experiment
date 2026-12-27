@@ -11,9 +11,10 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),fs=r
   });
   await page.clock.install();await page.goto("http://conversation.test/conversation/?demo=1");
   await page.locator("#age-confirm").check();await page.locator("#consent").check();await page.locator("#start").click();
+  assert.equal(await page.locator("#header-title").textContent(),"AI 助手");
   for(let i=0;i<3;i++){
    await page.locator("#prompt").fill("我的第 "+(i+1)+" 个问题");await page.locator("#send").click();
-   await page.locator(".thinking").waitFor({state:"visible"});assert((await page.locator(".thinking").textContent()).includes("正在思考"));
+   await page.locator(".thinking").waitFor({state:"visible"});assert.equal(await page.locator(".ai-name").last().textContent(),"AI 助手");assert((await page.locator(".thinking").textContent()).includes("正在思考"));
    if(i===0&&process.env.CONVERSATION_SCREENSHOTS)await page.screenshot({path:path.join(process.env.CONVERSATION_SCREENSHOTS,"thinking-"+viewport.width+".png")});
    await page.clock.fastForward(46000);
    await page.locator(".thinking").waitFor({state:"hidden"});await page.waitForFunction(()=>!document.querySelector("#prompt").disabled);
@@ -34,6 +35,6 @@ const {chromium}=require("playwright"),assert=require("node:assert/strict"),fs=r
   for(const [k,v] of Object.entries({age:"18-20",device:"phone",frequency:"weekly",context:"campus"}))await page.locator('[name="'+k+'"]').selectOption(v);
   await page.locator("#survey-next").click();await page.locator("#done-screen").waitFor({state:"visible"});assert.deepEqual(errors,[]);await ctx.close();
  }
- console.log("3.0 desktop/mobile free-input multi-turn browser workflow passed.");
+ console.log("3.1 desktop/mobile free-input multi-turn browser workflow passed.");
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
